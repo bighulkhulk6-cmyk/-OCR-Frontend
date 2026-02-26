@@ -1,0 +1,660 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
+import {
+    BarChart3, MapPin, RefreshCw, FolderOpen,
+    CheckSquare, Clock, Settings, ChevronDown, Menu,
+    Bell, Search, LogOut, User,
+} from 'lucide-react';
+import { useAuthStore } from '@/store/auth-store';
+
+// ─── Nav config (role-aware) ──────────────────────────────────────────────────
+
+const NAV_CONFIG: Record<string, { id: string; label: string; icon: React.ElementType; href: string }[]> = {
+    super_admin: [
+        { id: 'analytics', label: 'Analytics', icon: BarChart3, href: '/super-admin/analytics' },
+        { id: 'vendors', label: 'Vendors & Pharmacies', icon: MapPin, href: '/super-admin/vendors' },
+        { id: 'recon', label: 'Reconciliation', icon: RefreshCw, href: '/super-admin/reconciliation' },
+        { id: 'docs', label: 'Financial Docs', icon: FolderOpen, href: '/super-admin/financial' },
+        { id: 'approvals', label: 'Approvals', icon: CheckSquare, href: '/super-admin/approvals' },
+        { id: 'audit', label: 'Audit Trail', icon: Clock, href: '/super-admin/audit-trail' },
+        { id: 'settings', label: 'Settings', icon: Settings, href: '/super-admin/settings' },
+    ],
+    admin: [
+        { id: 'analytics', label: 'Analytics', icon: BarChart3, href: '/admin/analytics' },
+        { id: 'vendors', label: 'Vendors & Pharmacies', icon: MapPin, href: '/admin/vendors' },
+        { id: 'recon', label: 'Reconciliation', icon: RefreshCw, href: '/admin/reconciliation' },
+        { id: 'docs', label: 'Financial Docs', icon: FolderOpen, href: '/admin/financials' },
+    ],
+    user: [
+        { id: 'analytics', label: 'Analytics', icon: BarChart3, href: '/user/analytics' },
+        { id: 'recon', label: 'Reconciliation', icon: RefreshCw, href: '/user/reconciliation' },
+    ],
+};
+
+const SIDEBAR_W = 232;
+
+// ─── Helper: derive initials from a full name ─────────────────────────────────
+function getInitials(name: string): string {
+    return name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2);
+}
+
+// ─── Helper: prettify role enum value ────────────────────────────────────────
+function formatRole(role: string): string {
+    return role
+        .replace(/_/g, ' ')
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+// ─── Layout ───────────────────────────────────────────────────────────────────
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+    const pathname = usePathname();
+    const router = useRouter();
+    const [mobileOpen, setMobileOpen] = useState(false);
+
+    // ── User dropdown state ──
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const dropdownRef = useRef<HTMLDivElement>(null);
+
+    // ── Auth store ──
+    const { user, logout, isAuthenticated } = useAuthStore();
+
+    // Derived display values — use optional chaining to stay safe before the early return
+    const displayName = user?.name ?? '';
+    const displayRole = user?.role ? formatRole(user.role) : '';
+    const displayEmail = (user as { email?: string } | null)?.email ?? '';
+    const displayInitials = user ? getInitials(user.name) : '';
+
+    // Role-aware nav items
+    const roleNavItems = user ? (NAV_CONFIG[user.role] || []) : [];
+
+    // close mobile sidebar on route change
+    useEffect(() => setMobileOpen(false), [pathname]);
+
+    // Role-based route protection (secondary guard)
+    useEffect(() => {
+        if (!user) return;
+
+        const isSuperAdminRoute = pathname.startsWith('/super-admin');
+        const isAdminRoute = pathname.startsWith('/admin');
+        const isUserRoute = pathname.startsWith('/user');
+        const isProfileRoute = pathname.startsWith('/profile');
+
+        if (isProfileRoute) return;
+
+        if (user.role === 'super_admin' && (isAdminRoute || isUserRoute)) {
+            router.replace('/super-admin/analytics');
+        } else if (user.role === 'admin' && (isSuperAdminRoute || isUserRoute)) {
+            router.replace('/admin/analytics');
+        } else if (user.role === 'user' && (isSuperAdminRoute || isAdminRoute)) {
+            router.replace('/user/analytics');
+        }
+    }, [user, pathname, router]);
+
+    // Close dropdown when clicking outside
+    useEffect(() => {
+        function handleClickOutside(event: MouseEvent) {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+                setDropdownOpen(false);
+            }
+        }
+        function handleEscape(event: KeyboardEvent) {
+            if (event.key === 'Escape') setDropdownOpen(false);
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleEscape);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleEscape);
+        };
+    }, []);
+
+    // ── Logout handler ──
+    const handleLogout = () => {
+        setDropdownOpen(false);
+        logout();
+        router.push('/');
+    };
+
+    // Final safety: If not authenticated or user data is missing, don't render dashboard UI
+    // This is placed AFTER all hooks to follow React rules, but BEFORE return to prevent UI flashes.
+    if (!isAuthenticated || !user) {
+        return null;
+    }
+
+    return (
+        <div className="dashboard-shell">
+
+            {/* ── Mobile overlay ── */}
+            {mobileOpen && (
+                <div
+                    onClick={() => setMobileOpen(false)}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 40,
+                        backgroundColor: 'rgba(0,0,0,0.35)',
+                    }}
+                />
+            )}
+
+            {/* ── Sidebar ── */}
+            <aside
+                style={{
+                    position: 'fixed',
+                    top: 0, left: 0, bottom: 0,
+                    width: `${SIDEBAR_W}px`,
+                    backgroundColor: '#fff',
+                    borderRight: '1px solid #e5e7eb',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    zIndex: 50,
+                    transform: mobileOpen ? 'translateX(0)' : undefined,
+                    transition: 'transform 0.25s ease',
+                }}
+                className="sidebar-panel"
+            >
+                {/* Brand header */}
+                <div
+                    style={{
+                        height: '64px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0 18px',
+                        borderBottom: '1px solid #e5e7eb',
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        {/* Logo mark */}
+                        <div
+                            style={{
+                                width: '32px', height: '32px',
+                                borderRadius: '6px',
+                                background: 'linear-gradient(135deg, #4db6b6 0%, #3a9fa0 100%)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                flexShrink: 0,
+                            }}
+                        >
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                                <rect x="1" y="1" width="5" height="5" rx="1" fill="white" />
+                                <rect x="8" y="1" width="5" height="5" rx="1" fill="white" />
+                                <rect x="1" y="8" width="5" height="5" rx="1" fill="white" />
+                                <rect x="8" y="8" width="5" height="5" rx="1" fill="white" />
+                            </svg>
+                        </div>
+                        <div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>
+                                ORION Health &amp;...
+                            </div>
+                        </div>
+                    </div>
+                    <ChevronDown size={16} color="#9ca3af" />
+                </div>
+
+                {/* Nav */}
+                <nav style={{ flex: 1, padding: '10px 10px', overflowY: 'auto' }}>
+                    {roleNavItems.map((item) => {
+                        const Icon = item.icon;
+                        const active = pathname === item.href || pathname.startsWith(item.href + '/');
+                        return (
+                            <Link
+                                key={item.id}
+                                href={item.href}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '10px',
+                                    padding: '9px 12px',
+                                    borderRadius: '8px',
+                                    marginBottom: '2px',
+                                    fontSize: '13.5px',
+                                    fontWeight: active ? 600 : 400,
+                                    color: active ? '#4db6b6' : '#6b7280',
+                                    backgroundColor: active ? '#e6f7f7' : 'transparent',
+                                    textDecoration: 'none',
+                                    transition: 'background-color 0.15s, color 0.15s',
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!active) {
+                                        e.currentTarget.style.backgroundColor = '#f9fafb';
+                                        e.currentTarget.style.color = '#374151';
+                                    }
+                                }}
+                                onMouseLeave={(e) => {
+                                    if (!active) {
+                                        e.currentTarget.style.backgroundColor = 'transparent';
+                                        e.currentTarget.style.color = '#6b7280';
+                                    }
+                                }}
+                            >
+                                <Icon
+                                    size={16}
+                                    strokeWidth={active ? 2 : 1.75}
+                                    color={active ? '#4db6b6' : '#9ca3af'}
+                                />
+                                {item.label}
+                            </Link>
+                        );
+                    })}
+                </nav>
+            </aside>
+
+            {/* ── Main ── */}
+            <div
+                style={{ marginLeft: `${SIDEBAR_W}px` }}
+                className="main-content"
+            >
+                {/* Top header */}
+                <header
+                    style={{
+                        height: '64px',
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 30,
+                        backgroundColor: '#fff',
+                        borderBottom: '1px solid #e5e7eb',
+                        display: 'flex',
+                        alignItems: 'center',
+                        padding: '0 24px',
+                        gap: '16px',
+                    }}
+                >
+                    {/* Mobile menu toggle */}
+                    <button
+                        onClick={() => setMobileOpen(true)}
+                        className="mobile-menu-btn"
+                        style={{
+                            display: 'none',
+                            padding: '6px',
+                            border: 'none',
+                            backgroundColor: 'transparent',
+                            cursor: 'pointer',
+                            color: '#6b7280',
+                        }}
+                    >
+                        <Menu size={20} />
+                    </button>
+
+                    {/* Search */}
+                    <div
+                        style={{
+                            flex: 1,
+                            maxWidth: '360px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '8px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: '#f9fafb',
+                            border: '1px solid #e5e7eb',
+                        }}
+                    >
+                        <Search size={15} color="#9ca3af" />
+                        <input
+                            type="text"
+                            placeholder="Search here..."
+                            style={{
+                                border: 'none',
+                                outline: 'none',
+                                backgroundColor: 'transparent',
+                                fontSize: '13.5px',
+                                color: '#374151',
+                                flex: 1,
+                            }}
+                        />
+                    </div>
+
+                    {/* Spacer */}
+                    <div style={{ flex: 1 }} />
+
+                    {/* Right side */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        {/* Notification bell */}
+                        <button
+                            style={{
+                                position: 'relative',
+                                padding: '8px',
+                                border: 'none',
+                                backgroundColor: 'transparent',
+                                cursor: 'pointer',
+                                color: '#6b7280',
+                            }}
+                            aria-label="Notifications"
+                        >
+                            <Bell size={20} />
+                            <span
+                                style={{
+                                    position: 'absolute',
+                                    top: '6px', right: '6px',
+                                    width: '8px', height: '8px',
+                                    borderRadius: '50%',
+                                    backgroundColor: '#4db6b6',
+                                    border: '2px solid #fff',
+                                }}
+                            />
+                        </button>
+
+                        {/* ── User dropdown wrapper ── */}
+                        <div ref={dropdownRef} style={{ position: 'relative' }}>
+                            {/* Trigger button */}
+                            <button
+                                id="user-menu-trigger"
+                                onClick={() => setDropdownOpen((prev) => !prev)}
+                                aria-expanded={dropdownOpen}
+                                aria-haspopup="true"
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '10px',
+                                    cursor: 'pointer',
+                                    background: 'none',
+                                    border: 'none',
+                                    padding: '4px 8px',
+                                    borderRadius: '10px',
+                                    transition: 'background-color 0.15s',
+                                    backgroundColor: dropdownOpen ? '#f3f4f6' : 'transparent',
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!dropdownOpen) e.currentTarget.style.backgroundColor = '#f9fafb';
+                                }}
+                                onMouseLeave={(e) => {
+                                    if (!dropdownOpen) e.currentTarget.style.backgroundColor = 'transparent';
+                                }}
+                            >
+                                {/* Avatar */}
+                                {user?.avatar ? (
+                                    <img
+                                        src={user.avatar}
+                                        alt={displayName}
+                                        style={{
+                                            width: '36px', height: '36px',
+                                            borderRadius: '50%',
+                                            objectFit: 'cover',
+                                            flexShrink: 0,
+                                            border: '2px solid #b2d8d8',
+                                        }}
+                                    />
+                                ) : (
+                                    <div
+                                        style={{
+                                            width: '36px', height: '36px',
+                                            borderRadius: '50%',
+                                            backgroundColor: '#d1eaea',
+                                            flexShrink: 0,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontSize: '13px',
+                                            fontWeight: 700,
+                                            color: '#3a9fa0',
+                                            letterSpacing: '0.5px',
+                                            border: '2px solid #b2d8d8',
+                                        }}
+                                    >
+                                        {displayInitials}
+                                    </div>
+                                )}
+
+                                {/* Name + Role */}
+                                <div style={{ textAlign: 'left' }}>
+                                    <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#111827', lineHeight: 1.2 }}>
+                                        {displayName}
+                                    </div>
+                                    <div style={{ fontSize: '11.5px', color: '#9ca3af', lineHeight: 1.2 }}>
+                                        {displayRole}
+                                    </div>
+                                </div>
+
+                                {/* Chevron — rotates when open */}
+                                <ChevronDown
+                                    size={15}
+                                    color="#9ca3af"
+                                    style={{
+                                        transform: dropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                        transition: 'transform 0.2s ease',
+                                        flexShrink: 0,
+                                    }}
+                                />
+                            </button>
+
+                            {/* ── Dropdown panel ── */}
+                            {dropdownOpen && (
+                                <div
+                                    id="user-dropdown-panel"
+                                    role="menu"
+                                    style={{
+                                        position: 'absolute',
+                                        top: 'calc(100% + 8px)',
+                                        right: 0,
+                                        minWidth: '220px',
+                                        backgroundColor: '#ffffff',
+                                        border: '1px solid #e5e7eb',
+                                        borderRadius: '12px',
+                                        boxShadow: '0 8px 24px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.06)',
+                                        overflow: 'hidden',
+                                        zIndex: 100,
+                                        animation: 'dropdownFadeIn 0.18s ease',
+                                    }}
+                                >
+                                    {/* Profile section */}
+                                    <div
+                                        style={{
+                                            padding: '14px 16px',
+                                            backgroundColor: '#f9fafb',
+                                            borderBottom: '1px solid #e5e7eb',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '12px',
+                                        }}
+                                    >
+                                        {/* Large avatar */}
+                                        {user?.avatar ? (
+                                            <img
+                                                src={user.avatar}
+                                                alt={displayName}
+                                                style={{
+                                                    width: '44px', height: '44px',
+                                                    borderRadius: '50%',
+                                                    objectFit: 'cover',
+                                                    border: '2px solid #b2d8d8',
+                                                    flexShrink: 0,
+                                                }}
+                                            />
+                                        ) : (
+                                            <div
+                                                style={{
+                                                    width: '44px', height: '44px',
+                                                    borderRadius: '50%',
+                                                    backgroundColor: '#d1eaea',
+                                                    border: '2px solid #b2d8d8',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    fontSize: '15px',
+                                                    fontWeight: 700,
+                                                    color: '#3a9fa0',
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                {displayInitials}
+                                            </div>
+                                        )}
+                                        <div style={{ minWidth: 0 }}>
+                                            <div
+                                                style={{
+                                                    fontSize: '13.5px',
+                                                    fontWeight: 700,
+                                                    color: '#111827',
+                                                    whiteSpace: 'nowrap',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                }}
+                                            >
+                                                {displayName}
+                                            </div>
+                                            {displayEmail && (
+                                                <div
+                                                    style={{
+                                                        fontSize: '11.5px',
+                                                        color: '#9ca3af',
+                                                        whiteSpace: 'nowrap',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        marginTop: '1px',
+                                                    }}
+                                                >
+                                                    {displayEmail}
+                                                </div>
+                                            )}
+                                            <div
+                                                style={{
+                                                    marginTop: '4px',
+                                                    display: 'inline-block',
+                                                    fontSize: '10.5px',
+                                                    fontWeight: 600,
+                                                    color: '#3a9fa0',
+                                                    backgroundColor: '#e6f7f7',
+                                                    borderRadius: '20px',
+                                                    padding: '1px 8px',
+                                                    letterSpacing: '0.3px',
+                                                }}
+                                            >
+                                                {displayRole}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Menu items */}
+                                    <div style={{ padding: '6px' }}>
+                                        {/* Profile item */}
+                                        <button
+                                            role="menuitem"
+                                            onClick={() => {
+                                                setDropdownOpen(false);
+                                                router.push('/profile');
+                                            }}
+                                            style={{
+                                                width: '100%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '10px',
+                                                padding: '9px 12px',
+                                                border: 'none',
+                                                backgroundColor: 'transparent',
+                                                borderRadius: '8px',
+                                                fontSize: '13.5px',
+                                                color: '#374151',
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                                transition: 'background-color 0.12s',
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.backgroundColor = '#f3f4f6';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.backgroundColor = 'transparent';
+                                            }}
+                                        >
+                                            <User size={15} color="#6b7280" />
+                                            My Profile
+                                        </button>
+
+                                        {/* Divider */}
+                                        <div
+                                            style={{
+                                                height: '1px',
+                                                backgroundColor: '#f3f4f6',
+                                                margin: '4px 0',
+                                            }}
+                                        />
+
+                                        {/* Sign Out */}
+                                        <button
+                                            id="logout-btn"
+                                            role="menuitem"
+                                            onClick={handleLogout}
+                                            style={{
+                                                width: '100%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '10px',
+                                                padding: '9px 12px',
+                                                border: 'none',
+                                                backgroundColor: 'transparent',
+                                                borderRadius: '8px',
+                                                fontSize: '13.5px',
+                                                color: '#ef4444',
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                                fontWeight: 500,
+                                                transition: 'background-color 0.12s',
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.backgroundColor = '#fef2f2';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.backgroundColor = 'transparent';
+                                            }}
+                                        >
+                                            <LogOut size={15} color="#ef4444" />
+                                            Sign Out
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </header>
+
+                {/* Page content */}
+                <main
+                    className="page-content"
+                    style={{
+                        flex: 1,
+                        /* Fluid padding: 16px on mobile → 28px on desktop */
+                        padding: 'clamp(16px, 3vw, 28px)',
+                        backgroundColor: '#f9fafb',
+                        /* Allow vertical scroll on content, block horizontal */
+                        overflowX: 'hidden',
+                        overflowY: 'auto',
+                        /* Grow to fill remaining column height */
+                        minHeight: 0,
+                    }}
+                >
+                    {/* Only render children if role matches path to prevent flashes */}
+                    {(() => {
+                        if (!user) return null;
+                        const isSuperAdminPath = pathname.startsWith('/super-admin');
+                        const isAdminPath = pathname.startsWith('/admin');
+                        const isUserPath = pathname.startsWith('/user');
+                        const isProfilePath = pathname.startsWith('/profile');
+
+                        if (isProfilePath) return children;
+
+                        if (user.role === 'super_admin' && !isSuperAdminPath) return null;
+                        if (user.role === 'admin' && !isAdminPath) return null;
+                        if (user.role === 'user' && !isUserPath) return null;
+
+                        return children;
+                    })()}
+                </main>
+            </div>
+
+            {/* ── Dropdown animation (responsive rules are in globals.css) ── */}
+            <style>{`
+                @keyframes dropdownFadeIn {
+                    from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+                    to   { opacity: 1; transform: translateY(0)   scale(1);    }
+                }
+            `}</style>
+        </div>
+    );
+}

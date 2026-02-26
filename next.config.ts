@@ -1,7 +1,27 @@
-import type { NextConfig } from "next";
+// ===========================================
+// next.config.ts — Enhanced Configuration
+// ===========================================
+
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Performance
+  reactStrictMode: true,
+
+  // Image optimization
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '**',
+      },
+    ],
+  },
+
+  // Experimental features
+  experimental: {
+    optimizePackageImports: ['lucide-react', 'framer-motion', 'recharts'],
+  },
 };
 
 export default nextConfig;
