@@ -12,7 +12,7 @@ export default function LoginPage() {
     const [rememberMe, setRememberMe] = useState(false);
     const [formData, setFormData] = useState({ email: '', password: '' });
 
-    const { login, isLoading, error, setError, clearError } = useAuthStore();
+    const { login, isLoading, error, clearError } = useAuthStore();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

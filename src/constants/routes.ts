@@ -23,6 +23,7 @@ export const ROUTES = {
         SYSTEM: '/super-admin/system',
         USERS: '/super-admin/users',
         SETTINGS: '/super-admin/settings',
+        PHARMACIES: '#',
     },
 
     // Admin
@@ -33,6 +34,7 @@ export const ROUTES = {
         RECONCILIATION: '/admin/reconciliation',
         FINANCIALS: '/admin/financials',
         SETTINGS: '/admin/settings',
+        PHARMACIES: '#',
     },
 
     // User
