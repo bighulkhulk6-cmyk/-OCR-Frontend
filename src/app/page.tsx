@@ -104,11 +104,13 @@ export default function HomePage() {
             }}>
                 <div style={{
                     maxWidth: '1200px', margin: '0 auto',
-                    padding: '0 24px', height: '64px',
+                    padding: '0 16px', height: '64px',
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    gap: '12px',
+                    minWidth: 0,
                 }}>
                     {/* Logo */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flexShrink: 1 }}>
                         <div style={{
                             width: '34px', height: '34px', borderRadius: '8px',
                             background: 'linear-gradient(135deg, #4db6b6 0%, #3a9fa0 100%)',
@@ -121,27 +123,27 @@ export default function HomePage() {
                                 <rect x="8" y="8" width="5" height="5" rx="1" fill="white" />
                             </svg>
                         </div>
-                        <span style={{ fontSize: '14px', fontWeight: 700, color: '#111827', letterSpacing: '0.01em' }}>
+                        <span className="logo-full" style={{
+                            fontSize: '14px', fontWeight: 700, color: '#111827', letterSpacing: '0.01em',
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                        }}>
                             ORION Health &amp; Wellness
+                        </span>
+                        {/* Short name — shown only below lg */}
+                        <span className="logo-short" style={{
+                            fontSize: '14px', fontWeight: 700, color: '#111827', letterSpacing: '0.01em',
+                            whiteSpace: 'nowrap',
+                        }}>
+                            ORION
                         </span>
                     </div>
 
                     {/* Nav links */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Link href="/login" style={{
-                            padding: '8px 18px', borderRadius: '8px',
-                            border: '1px solid #e5e7eb', backgroundColor: '#fff',
-                            fontSize: '13.5px', fontWeight: 500, color: '#374151',
-                            textDecoration: 'none', transition: 'border-color 0.15s',
-                        }}>
+                    <div className="nav-actions">
+                        <Link href="/login" className="nav-btn-secondary">
                             Sign In
                         </Link>
-                        <Link href="/signup" style={{
-                            padding: '8px 18px', borderRadius: '8px',
-                            border: 'none', backgroundColor: '#4db6b6',
-                            fontSize: '13.5px', fontWeight: 600, color: '#fff',
-                            textDecoration: 'none',
-                        }}>
+                        <Link href="/signup" className="nav-btn-primary">
                             Get Started
                         </Link>
                     </div>
@@ -400,6 +402,32 @@ export default function HomePage() {
                     © {new Date().getFullYear()} Orion Health &amp; Wellness. All rights reserved.
                 </p>
             </footer>
+            {/* Add this anywhere near the bottom, before the final closing div */}
+            <style>{`
+                .nav-actions { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+                .nav-btn-secondary {
+                    padding: 7px 12px; border-radius: 8px;
+                    border: 1px solid #e5e7eb; background-color: #fff;
+                    font-size: 13px; font-weight: 500; color: #374151;
+                    text-decoration: none; white-space: nowrap;
+                }
+                .nav-btn-primary {
+                    padding: 7px 12px; border-radius: 8px;
+                    border: none; background-color: #4db6b6;
+                    font-size: 13px; font-weight: 600; color: #fff;
+                    text-decoration: none; white-space: nowrap;
+                }
+                @media (min-width: 480px) {
+                    .nav-btn-secondary, .nav-btn-primary { padding: 8px 18px; font-size: 13.5px; }
+                }
+                .logo-short { display: none; }
+                .logo-full  { display: inline; }
+
+                @media (max-width: 600px) {
+                    .logo-full  { display: none; }
+                    .logo-short { display: inline; }
+                }
+            `}</style>
         </div>
     );
 }

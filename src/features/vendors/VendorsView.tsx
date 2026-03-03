@@ -1,61 +1,66 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, ChevronLeft, ChevronRight, Plus, X, ChevronDown } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, Plus, X, SlidersHorizontal, MoreVertical } from 'lucide-react';
 
 // ─── Role type ────────────────────────────────────────────────────────────────
-
 export type VendorsRole = 'super_admin' | 'admin' | 'user';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
 type VendorStatus = 'Active' | 'Pending' | 'Flagged' | 'Inactive';
-type VendorType = 'Pharmacy' | 'Supplier' | 'Distributor' | 'Manufacturer';
+type VendorType = 'Pharmacy' | 'Supplier' | 'Distributor' | 'Manufacturer' | 'Service';
 
 interface Vendor {
     id: string;
     name: string;
+    vendorCode: string;
     type: VendorType;
     contact: string;
     location: string;
     status: VendorStatus;
-    invoiceCount: number;
-    totalValue: string;
+    contractEnd: string;
+    lastInvoice: string;
+    priceVariance: string;
+    confidence: number;
+    avatarUrl?: string;
     initials: string;
     avatarColor: string;
 }
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
+// ─── Mock Data (matching Figma columns) ───────────────────────────────────────
 const ALL_VENDORS: Vendor[] = [
-    { id: '1', name: 'PharmaCore Ltd.', type: 'Pharmacy', contact: 'j.doe@pharmacore.com', location: 'New York, NY', status: 'Active', invoiceCount: 24, totalValue: '$142,000', initials: 'PC', avatarColor: '#4db6b6' },
-    { id: '2', name: 'MedLink Distributors', type: 'Distributor', contact: 'hr@medlink.com', location: 'Chicago, IL', status: 'Flagged', invoiceCount: 7, totalValue: '$38,200', initials: 'MD', avatarColor: '#7c6ef5' },
-    { id: '3', name: 'BioCore Supplies', type: 'Supplier', contact: 'supply@biocore.net', location: 'Austin, TX', status: 'Active', invoiceCount: 18, totalValue: '$97,500', initials: 'BS', avatarColor: '#f59e0b' },
-    { id: '4', name: 'Apex Medical Mfg.', type: 'Manufacturer', contact: 'apex@apexmed.io', location: 'San Francisco, CA', status: 'Pending', invoiceCount: 3, totalValue: '$21,800', initials: 'AM', avatarColor: '#3b82f6' },
-    { id: '5', name: 'SwiftRx Pharmacy', type: 'Pharmacy', contact: 'ops@swiftrx.com', location: 'Houston, TX', status: 'Inactive', invoiceCount: 0, totalValue: '$0', initials: 'SR', avatarColor: '#6b7280' },
-    { id: '6', name: 'NovaMed Services', type: 'Supplier', contact: 'nova@novamed.co', location: 'Seattle, WA', status: 'Active', invoiceCount: 11, totalValue: '$58,750', initials: 'NM', avatarColor: '#22c55e' },
-    { id: '7', name: 'Precision Pharma', type: 'Pharmacy', contact: 'info@precisionpharma.rx', location: 'Phoenix, AZ', status: 'Active', invoiceCount: 33, totalValue: '$208,000', initials: 'PP', avatarColor: '#ef4444' },
-    { id: '8', name: 'GlobalMed Co.', type: 'Distributor', contact: 'gm@globalmed.com', location: 'Miami, FL', status: 'Pending', invoiceCount: 5, totalValue: '$33,400', initials: 'GM', avatarColor: '#d4920a' },
+    { id: '1', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Pharmacy',    contact: 'j.doe@medlink.com',    location: 'New York, NY',      status: 'Active',   contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$14,200', confidence: 92, initials: 'ML', avatarColor: '#c084fc' },
+    { id: '2', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Supplier',    contact: 'hr@medlink.com',       location: 'Chicago, IL',       status: 'Flagged',  contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 61, initials: 'ML', avatarColor: '#f9a8d4' },
+    { id: '3', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Service',     contact: 'supply@medlink.net',   location: 'Austin, TX',        status: 'Active',   contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 88, initials: 'ML', avatarColor: '#86efac' },
+    { id: '4', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Supplier',    contact: 'apex@medlink.io',      location: 'San Francisco, CA', status: 'Pending',  contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 74, initials: 'ML', avatarColor: '#93c5fd' },
+    { id: '5', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Service',     contact: 'ops@medlink.com',      location: 'Houston, TX',       status: 'Flagged',  contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 55, initials: 'ML', avatarColor: '#fca5a5' },
+    { id: '6', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Service',     contact: 'nova@medlink.co',      location: 'Seattle, WA',       status: 'Pending',  contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 70, initials: 'ML', avatarColor: '#d8b4fe' },
+    { id: '7', name: 'MedLink Pharma', vendorCode: 'V-001', type: 'Service',     contact: 'info@medlink.rx',      location: 'Phoenix, AZ',       status: 'Flagged',  contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 48, initials: 'ML', avatarColor: '#fda4af' },
+    { id: '8', name: 'PharmaCore Ltd.', vendorCode: 'V-002', type: 'Pharmacy',   contact: 'gm@pharmacore.com',    location: 'Miami, FL',         status: 'Active',   contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',    confidence: 95, initials: 'PC', avatarColor: '#4db6b6' },
 ];
 
 const ITEMS_PER_PAGE = 5;
+const TOTAL_RESULTS = 2846;
 
-const statusStyles: Record<VendorStatus, { bg: string; color: string; border: string }> = {
-    Active: { bg: '#e6f7f2', color: '#0d9e6e', border: '#b3ead8' },
-    Pending: { bg: '#fef9ec', color: '#d4920a', border: '#f5dfaa' },
-    Flagged: { bg: '#fdecea', color: '#e04545', border: '#f5b8b8' },
-    Inactive: { bg: '#f3f4f6', color: '#9ca3af', border: '#e5e7eb' },
+// ─── Status badge styles (matching Figma exactly) ─────────────────────────────
+const statusStyles: Record<VendorStatus, { bg: string; color: string }> = {
+    Active:   { bg: '#e6f7f2', color: '#0d9e6e' },
+    Pending:  { bg: '#fff7e6', color: '#d97706' },
+    Flagged:  { bg: '#fdecea', color: '#e04545' },
+    Inactive: { bg: '#f3f4f6', color: '#9ca3af' },
 };
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: VendorStatus }) {
     const s = statusStyles[status];
     return (
         <span style={{
-            display: 'inline-block', padding: '4px 12px', borderRadius: '20px',
-            fontSize: '12.5px', fontWeight: 500,
-            backgroundColor: s.bg, color: s.color, border: `1px solid ${s.border}`,
+            display: 'inline-block',
+            padding: '4px 14px',
+            borderRadius: '20px',
+            fontSize: '12.5px',
+            fontWeight: 500,
+            backgroundColor: s.bg,
+            color: s.color,
             whiteSpace: 'nowrap',
         }}>
             {status}
@@ -63,108 +68,30 @@ function StatusBadge({ status }: { status: VendorStatus }) {
     );
 }
 
-function FilterDropdown({
-    label, options, value, onChange,
-}: {
-    label: string; options: string[]; value: string; onChange: (v: string) => void;
-}) {
-    const [open, setOpen] = useState(false);
-
-    return (
-        <div style={{ position: 'relative' }}>
-            <button
-                onClick={() => setOpen(!open)}
-                style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
-                    padding: '9px 14px', borderRadius: '8px',
-                    border: open ? '1px solid #4db6b6' : '1px solid #e5e7eb',
-                    backgroundColor: '#fff', fontSize: '13.5px', color: '#374151',
-                    cursor: 'pointer', outline: 'none', minWidth: '160px',
-                    boxShadow: open ? '0 0 0 3px rgba(77, 182, 182, 0.2)' : '0 1px 2px rgba(0,0,0,0.05)',
-                    transition: 'all 0.2s ease',
-                    fontWeight: value ? 500 : 400,
-                }}
-            >
-                {value || label}
-                <ChevronDown size={15} color={open || value ? "#4db6b6" : "#9ca3af"} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
-            </button>
-
-            {open && (
-                <>
-                    <div
-                        style={{ position: 'fixed', inset: 0, zIndex: 40 }}
-                        onClick={() => setOpen(false)}
-                    />
-                    <div style={{
-                        position: 'absolute', top: 'calc(100% + 6px)', left: 0,
-                        backgroundColor: '#fff', borderRadius: '10px', border: '1px solid #e5e7eb',
-                        boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1)',
-                        zIndex: 50, minWidth: '100%',
-                        padding: '6px',
-                        animation: 'fadeInUp 0.15s ease-out'
-                    }}>
-                        <button
-                            onClick={() => { onChange(''); setOpen(false); }}
-                            style={{
-                                display: 'block', width: '100%', textAlign: 'left',
-                                padding: '8px 12px', borderRadius: '6px', border: 'none',
-                                backgroundColor: value === '' ? '#e6f7f7' : 'transparent',
-                                color: value === '' ? '#4db6b6' : '#374151',
-                                fontSize: '13.5px', fontWeight: value === '' ? 600 : 400,
-                                cursor: 'pointer', transition: 'all 0.15s ease'
-                            }}
-                            onMouseEnter={(e) => { if (value !== '') e.currentTarget.style.backgroundColor = '#f9fafb'; }}
-                            onMouseLeave={(e) => { if (value !== '') e.currentTarget.style.backgroundColor = 'transparent'; }}
-                        >
-                            {label}
-                        </button>
-                        {options.map((opt) => (
-                            <button
-                                key={opt}
-                                onClick={() => { onChange(opt); setOpen(false); }}
-                                style={{
-                                    display: 'block', width: '100%', textAlign: 'left',
-                                    padding: '8px 12px', borderRadius: '6px', border: 'none',
-                                    backgroundColor: value === opt ? '#e6f7f7' : 'transparent',
-                                    color: value === opt ? '#4db6b6' : '#374151',
-                                    fontSize: '13.5px', fontWeight: value === opt ? 600 : 400,
-                                    cursor: 'pointer', transition: 'all 0.15s ease',
-                                    marginTop: '2px'
-                                }}
-                                onMouseEnter={(e) => { if (value !== opt) e.currentTarget.style.backgroundColor = '#f9fafb'; }}
-                                onMouseLeave={(e) => { if (value !== opt) e.currentTarget.style.backgroundColor = 'transparent'; }}
-                            >
-                                {opt}
-                            </button>
-                        ))}
-                    </div>
-                </>
-            )}
-        </div>
-    );
-}
-
 function PaginationBtn({ children, onClick, disabled, active = false }: {
     children: React.ReactNode; onClick: () => void; disabled?: boolean; active?: boolean;
 }) {
     return (
-        <button onClick={onClick} disabled={disabled} style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
-            minWidth: '32px', height: '32px', padding: '0 10px', borderRadius: '6px',
-            border: `1px solid ${active ? '#4db6b6' : '#e5e7eb'}`,
-            backgroundColor: active ? '#e6f7f7' : '#fff',
-            fontSize: '13px', fontWeight: active ? 600 : 400,
-            color: disabled ? '#d1d5db' : active ? '#4db6b6' : '#374151',
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            whiteSpace: 'nowrap', transition: 'all 0.15s',
-        }}>
+        <button
+            onClick={onClick}
+            disabled={disabled}
+            style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
+                minWidth: '32px', height: '32px', padding: '0 10px', borderRadius: '6px',
+                border: `1px solid ${active ? '#4db6b6' : '#e5e7eb'}`,
+                backgroundColor: active ? '#4db6b6' : '#fff',
+                fontSize: '13px', fontWeight: active ? 600 : 400,
+                color: disabled ? '#d1d5db' : active ? '#fff' : '#374151',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                whiteSpace: 'nowrap', transition: 'all 0.15s',
+            }}
+        >
             {children}
         </button>
     );
 }
 
 // ─── Add Vendor Modal ─────────────────────────────────────────────────────────
-
 function AddVendorModal({ onClose }: { onClose: () => void }) {
     const [form, setForm] = useState({ name: '', type: '', contact: '', location: '' });
     const update = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -175,7 +102,7 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
             onClick={(e) => e.target === e.currentTarget && onClose()}
             style={{
                 position: 'fixed', inset: 0, zIndex: 100,
-                backgroundColor: 'rgba(0,0,0,0.50)',
+                backgroundColor: 'rgba(0,0,0,0.45)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 padding: '16px',
             }}
@@ -220,7 +147,6 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
                             />
                         </div>
                     ))}
-
                     <div>
                         <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>
                             Vendor Type
@@ -236,7 +162,7 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
                             }}
                         >
                             <option value="">Select type</option>
-                            {(['Pharmacy', 'Supplier', 'Distributor', 'Manufacturer'] as VendorType[]).map((t) => (
+                            {(['Pharmacy', 'Supplier', 'Distributor', 'Manufacturer', 'Service'] as VendorType[]).map((t) => (
                                 <option key={t} value={t}>{t}</option>
                             ))}
                         </select>
@@ -251,14 +177,11 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
                     }}>
                         Cancel
                     </button>
-                    <button
-                        onClick={onClose}
-                        style={{
-                            padding: '10px 22px', borderRadius: '8px',
-                            border: 'none', backgroundColor: '#4db6b6',
-                            fontSize: '14px', fontWeight: 600, color: '#fff', cursor: 'pointer',
-                        }}
-                    >
+                    <button onClick={onClose} style={{
+                        padding: '10px 22px', borderRadius: '8px',
+                        border: 'none', backgroundColor: '#4db6b6',
+                        fontSize: '14px', fontWeight: 600, color: '#fff', cursor: 'pointer',
+                    }}>
                         Add Vendor
                     </button>
                 </div>
@@ -273,8 +196,7 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
     );
 }
 
-// ─── Main exported view ───────────────────────────────────────────────────────
-
+// ─── Main View ────────────────────────────────────────────────────────────────
 interface VendorsViewProps {
     role: VendorsRole;
 }
@@ -282,80 +204,70 @@ interface VendorsViewProps {
 export default function VendorsView({ role: _role }: VendorsViewProps) {
     const [search, setSearch] = useState('');
     const [searchFocused, setSearchFocused] = useState(false);
-    const [typeFilter, setTypeFilter] = useState('');
-    const [statusFilter, setStatus] = useState('');
     const [currentPage, setPage] = useState(1);
     const [showModal, setShowModal] = useState(false);
 
     const filtered = ALL_VENDORS.filter((v) => {
-        const matchSearch = search === '' ||
-            v.name.toLowerCase().includes(search.toLowerCase()) ||
-            v.contact.toLowerCase().includes(search.toLowerCase()) ||
-            v.location.toLowerCase().includes(search.toLowerCase());
-        const matchType = typeFilter === '' || v.type === typeFilter;
-        const matchStatus = statusFilter === '' || v.status === statusFilter;
-        return matchSearch && matchType && matchStatus;
+        if (search === '') return true;
+        const q = search.toLowerCase();
+        return (
+            v.name.toLowerCase().includes(q) ||
+            v.type.toLowerCase().includes(q) ||
+            v.location.toLowerCase().includes(q) ||
+            v.status.toLowerCase().includes(q)
+        );
     });
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
     const safePage = Math.min(currentPage, totalPages);
     const paginated = filtered.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
 
-    const handleSearch = (val: string) => { setSearch(val); setPage(1); };
+    // page numbers to show: always 1, 2, 3 then … then last
+    const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1)
+        .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1);
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
 
             {showModal && <AddVendorModal onClose={() => setShowModal(false)} />}
 
             {/* ── Page Header ── */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                    <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#111827', margin: 0 }}>
-                        Vendors &amp; Pharmacies
-                    </h1>
-                    <p style={{ fontSize: '13.5px', color: '#6b7280', marginTop: '4px', marginBottom: 0 }}>
-                        Manage vendor relationships, contracts, and compliance status.
-                    </p>
-                </div>
-
-                <button
-                    onClick={() => setShowModal(true)}
-                    style={{
-                        display: 'flex', alignItems: 'center', gap: '6px',
-                        padding: '10px 18px', borderRadius: '8px',
-                        border: 'none', backgroundColor: '#4db6b6',
-                        fontSize: '13.5px', fontWeight: 600, color: '#fff',
-                        cursor: 'pointer', whiteSpace: 'nowrap',
-                        transition: 'background-color 0.15s',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
-                >
-                    <Plus size={15} /> Add Vendor
-                </button>
+            <div>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#111827', margin: '0 0 4px 0' }}>
+                    Vendors &amp; Pharmacies
+                </h1>
+                <p style={{ fontSize: '13.5px', color: '#6b7280', margin: 0 }}>
+                    Manage external partners, contracts, and supply chain costs.
+                </p>
             </div>
 
-            {/* ── Toolbar ── */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                {/* Search */}
+            {/* ── Toolbar: search left | filters + add right ── */}
+            <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+            }}>
+                {/* Search — wide, left-aligned */}
                 <div style={{
                     display: 'flex', alignItems: 'center', gap: '8px',
-                    padding: '9px 14px', borderRadius: '8px',
+                    padding: '10px 16px', borderRadius: '8px',
                     border: searchFocused ? '1px solid #4db6b6' : '1px solid #e5e7eb',
                     backgroundColor: '#fff',
-                    flex: '1', maxWidth: '340px', minWidth: '180px',
-                    boxShadow: searchFocused ? '0 0 0 3px rgba(77, 182, 182, 0.2)' : '0 1px 2px rgba(0,0,0,0.05)',
+                    flex: '1', maxWidth: '420px', minWidth: '200px',
+                    boxShadow: searchFocused ? '0 0 0 3px rgba(77,182,182,0.15)' : '0 1px 2px rgba(0,0,0,0.05)',
                     transition: 'all 0.2s ease',
+                    boxSizing: 'border-box',
                 }}>
-                    <Search size={15} color={searchFocused ? '#4db6b6' : '#9ca3af'} style={{ transition: 'color 0.2s ease' }} />
+                    <Search size={15} color={searchFocused ? '#4db6b6' : '#9ca3af'} style={{ flexShrink: 0 }} />
                     <input
                         type="text"
-                        placeholder="Search vendors..."
+                        placeholder="Search vendors by name...."
                         value={search}
                         onFocus={() => setSearchFocused(true)}
                         onBlur={() => setSearchFocused(false)}
-                        onChange={(e) => handleSearch(e.target.value)}
+                        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                         style={{
                             border: 'none', outline: 'none', backgroundColor: 'transparent',
                             fontSize: '13.5px', color: '#374151', flex: 1, minWidth: 0,
@@ -363,72 +275,185 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
                     />
                 </div>
 
-                <FilterDropdown
-                    label="All Types"
-                    options={['Pharmacy', 'Supplier', 'Distributor', 'Manufacturer']}
-                    value={typeFilter}
-                    onChange={(v) => { setTypeFilter(v); setPage(1); }}
-                />
-                <FilterDropdown
-                    label="All Statuses"
-                    options={['Active', 'Pending', 'Flagged', 'Inactive']}
-                    value={statusFilter}
-                    onChange={(v) => { setStatus(v); setPage(1); }}
-                />
+                {/* Right side: All Filters + Add Vendor */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                    {/* All Filters button */}
+                    <button style={{
+                        display: 'flex', alignItems: 'center', gap: '7px',
+                        padding: '10px 18px', borderRadius: '8px',
+                        border: '1px solid #e5e7eb', backgroundColor: '#fff',
+                        fontSize: '13.5px', fontWeight: 500, color: '#374151',
+                        cursor: 'pointer', whiteSpace: 'nowrap',
+                        transition: 'border-color 0.15s',
+                    }}
+                        onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#d1d5db')}
+                        onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#e5e7eb')}
+                    >
+                        <SlidersHorizontal size={14} color="#6b7280" />
+                        All Filters
+                    </button>
+
+                    {/* Add Vendor button */}
+                    <button
+                        onClick={() => setShowModal(true)}
+                        style={{
+                            display: 'flex', alignItems: 'center', gap: '6px',
+                            padding: '10px 18px', borderRadius: '8px',
+                            border: 'none', backgroundColor: '#4db6b6',
+                            fontSize: '13.5px', fontWeight: 600, color: '#fff',
+                            cursor: 'pointer', whiteSpace: 'nowrap',
+                            transition: 'background-color 0.15s',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
+                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
+                    >
+                        <Plus size={15} strokeWidth={2.5} />
+                        Add Vendor
+                    </button>
+                </div>
             </div>
 
-            {/* ── Table ── */}
-            <div style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '12px', overflow: 'hidden' }}>
+            {/* ── Table card ── */}
+            <div style={{
+                backgroundColor: '#fff',
+                border: '1px solid #e5e7eb',
+                borderRadius: '12px',
+                overflow: 'hidden',
+            }}>
                 <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '720px' }}>
                         <thead>
                             <tr style={{ borderBottom: '1px solid #f3f4f6' }}>
-                                {['Vendor', 'Type', 'Contact', 'Location', 'Status', 'Invoices', 'Total Value'].map((h, i) => (
+                                {[
+                                    { label: 'Vendor Name', width: '22%' },
+                                    { label: 'Type',         width: '10%' },
+                                    { label: 'Status',       width: '10%' },
+                                    { label: 'Contract End', width: '13%' },
+                                    { label: 'Last Invoice', width: '12%' },
+                                    { label: 'Price Variance', width: '13%' },
+                                    { label: 'Confidence',   width: '10%' },
+                                    { label: '',             width: '6%'  },
+                                ].map((h, i) => (
                                     <th key={i} style={{
-                                        padding: '12px 20px', textAlign: 'left',
-                                        fontSize: '13px', fontWeight: 500, color: '#6b7280',
+                                        padding: '13px 20px',
+                                        textAlign: 'left',
+                                        fontSize: '13px',
+                                        fontWeight: 500,
+                                        color: '#9ca3af',
                                         whiteSpace: 'nowrap',
+                                        width: h.width,
                                     }}>
-                                        {h}
+                                        {h.label}
                                     </th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody>
                             {paginated.length > 0 ? paginated.map((vendor, idx) => (
-                                <tr key={vendor.id} style={{
-                                    borderBottom: idx < paginated.length - 1 ? '1px solid #f3f4f6' : 'none',
-                                    transition: 'background-color 0.12s',
-                                }}
-                                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f9fafb')}
+                                <tr
+                                    key={vendor.id + idx}
+                                    style={{
+                                        borderBottom: idx < paginated.length - 1 ? '1px solid #f3f4f6' : 'none',
+                                        transition: 'background-color 0.12s',
+                                    }}
+                                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fafafa')}
                                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                                 >
-                                    {/* Vendor name + avatar */}
-                                    <td style={{ padding: '16px 20px' }}>
+                                    {/* Vendor Name + code */}
+                                    <td style={{ padding: '14px 20px' }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <div style={{
-                                                width: '36px', height: '36px', borderRadius: '8px',
-                                                backgroundColor: vendor.avatarColor,
-                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                fontSize: '12px', fontWeight: 700, color: '#fff', flexShrink: 0,
-                                            }}>
-                                                {vendor.initials}
+                                            {/* Circular avatar */}
+                                            {vendor.avatarUrl ? (
+                                                    <img
+                                                        src={vendor.avatarUrl}
+                                                        alt={vendor.name}
+                                                        style={{
+                                                            width: '38px', height: '38px',
+                                                            borderRadius: '50%',
+                                                            objectFit: 'cover',
+                                                            flexShrink: 0,
+                                                            display: 'block',
+                                                        }}
+                                                    />
+                                                ) : (
+                                                    <div style={{
+                                                        width: '38px', height: '38px',
+                                                        borderRadius: '50%',
+                                                        backgroundColor: vendor.avatarColor,
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                        fontSize: '12px', fontWeight: 700, color: '#fff',
+                                                        flexShrink: 0,
+                                                        overflow: 'hidden',
+                                                    }}>
+                                                        {vendor.initials}
+                                                    </div>
+                                                )}
+                                            <div>
+                                                <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#111827', lineHeight: 1.3 }}>
+                                                    {vendor.name}
+                                                </div>
+                                                <div style={{ fontSize: '12px', color: '#9ca3af', lineHeight: 1.3, marginTop: '1px' }}>
+                                                    {vendor.vendorCode}
+                                                </div>
                                             </div>
-                                            <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#111827' }}>
-                                                {vendor.name}
-                                            </span>
                                         </div>
                                     </td>
-                                    <td style={{ padding: '16px 20px', fontSize: '13.5px', color: '#6b7280' }}>{vendor.type}</td>
-                                    <td style={{ padding: '16px 20px', fontSize: '13.5px', color: '#6b7280' }}>{vendor.contact}</td>
-                                    <td style={{ padding: '16px 20px', fontSize: '13.5px', color: '#6b7280', whiteSpace: 'nowrap' }}>{vendor.location}</td>
-                                    <td style={{ padding: '16px 20px' }}><StatusBadge status={vendor.status} /></td>
-                                    <td style={{ padding: '16px 20px', fontSize: '13.5px', color: '#374151', textAlign: 'center' }}>{vendor.invoiceCount}</td>
-                                    <td style={{ padding: '16px 20px', fontSize: '13.5px', fontWeight: 600, color: '#111827' }}>{vendor.totalValue}</td>
+
+                                    {/* Type */}
+                                    <td style={{ padding: '14px 20px', fontSize: '13.5px', color: '#6b7280' }}>
+                                        {vendor.type}
+                                    </td>
+
+                                    {/* Status */}
+                                    <td style={{ padding: '14px 20px' }}>
+                                        <StatusBadge status={vendor.status} />
+                                    </td>
+
+                                    {/* Contract End */}
+                                    <td style={{ padding: '14px 20px', fontSize: '13.5px', color: '#374151', whiteSpace: 'nowrap' }}>
+                                        {vendor.contractEnd}
+                                    </td>
+
+                                    {/* Last Invoice */}
+                                    <td style={{ padding: '14px 20px', fontSize: '13.5px', color: '#374151' }}>
+                                        {vendor.lastInvoice}
+                                    </td>
+
+                                    {/* Price Variance */}
+                                    <td style={{ padding: '14px 20px', fontSize: '13.5px', fontWeight: 600, color: '#111827' }}>
+                                        {vendor.priceVariance}
+                                    </td>
+
+                                    {/* Confidence — just a dash as placeholder, Figma shows blank/dash */}
+                                    <td style={{ padding: '14px 20px', fontSize: '13.5px', color: '#9ca3af' }}>
+                                        —
+                                    </td>
+
+                                    {/* Three-dot menu */}
+                                    <td style={{ padding: '14px 20px' }}>
+                                        <button style={{
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            width: '32px', height: '32px',
+                                            border: '1px solid #e5e7eb', borderRadius: '8px',
+                                            backgroundColor: '#fff', cursor: 'pointer',
+                                            color: '#6b7280', transition: 'border-color 0.15s, background-color 0.15s',
+                                        }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.borderColor = '#d1d5db';
+                                                e.currentTarget.style.backgroundColor = '#f9fafb';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.borderColor = '#e5e7eb';
+                                                e.currentTarget.style.backgroundColor = '#fff';
+                                            }}
+                                        >
+                                            <MoreVertical size={15} />
+                                        </button>
+                                    </td>
                                 </tr>
                             )) : (
                                 <tr>
-                                    <td colSpan={7} style={{ padding: '48px', textAlign: 'center' }}>
+                                    <td colSpan={8} style={{ padding: '48px', textAlign: 'center' }}>
                                         <p style={{ fontSize: '15px', fontWeight: 600, color: '#111827', margin: '0 0 4px 0' }}>No vendors found</p>
                                         <p style={{ fontSize: '13.5px', color: '#9ca3af', margin: 0 }}>Try adjusting your search or filters.</p>
                                     </td>
@@ -438,28 +463,56 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
                     </table>
                 </div>
 
-                {/* Pagination */}
+                {/* ── Pagination ── */}
                 <div style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '14px 20px', borderTop: '1px solid #f3f4f6',
                     flexWrap: 'wrap', gap: '12px',
                 }}>
+                    {/* Left: result count */}
                     <span style={{ fontSize: '13px', color: '#6b7280' }}>
-                        Showing {Math.min((safePage - 1) * ITEMS_PER_PAGE + 1, filtered.length)}–{Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length} vendors
+                        Showing {Math.min((safePage - 1) * ITEMS_PER_PAGE + 1, filtered.length)} to{' '}
+                        {Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} of {TOTAL_RESULTS.toLocaleString()} result
                     </span>
+
+                    {/* Right: pagination controls */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <PaginationBtn onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={safePage === 1}>
-                            <ChevronLeft size={14} /> Previous
+                        {/* Previous */}
+                        <PaginationBtn
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            disabled={safePage === 1}
+                        >
+                            <ChevronLeft size={14} />
+                            Previous
                         </PaginationBtn>
-                        {Array.from({ length: totalPages }, (_, i) => i + 1)
-                            .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
-                            .map((page) => (
-                                <PaginationBtn key={page} onClick={() => setPage(page)} active={safePage === page}>
-                                    {page}
-                                </PaginationBtn>
-                            ))}
-                        <PaginationBtn onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={safePage === totalPages}>
-                            Next <ChevronRight size={14} />
+
+                        {/* Page numbers */}
+                        {pageNumbers.map((page, i) => {
+                            // insert ellipsis if there's a gap
+                            const prev = pageNumbers[i - 1];
+                            const showEllipsis = prev !== undefined && page - prev > 1;
+                            return (
+                                <span key={page} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    {showEllipsis && (
+                                        <span style={{ fontSize: '13px', color: '#9ca3af', padding: '0 4px' }}>…</span>
+                                    )}
+                                    <PaginationBtn
+                                        onClick={() => setPage(page)}
+                                        active={safePage === page}
+                                    >
+                                        {page}
+                                    </PaginationBtn>
+                                </span>
+                            );
+                        })}
+
+                        {/* Next */}
+                        <PaginationBtn
+                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            disabled={safePage === totalPages}
+                        >
+                            Next
+                            <ChevronRight size={14} />
                         </PaginationBtn>
                     </div>
                 </div>

@@ -135,23 +135,34 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                 backgroundColor: 'rgba(0,0,0,0.50)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 padding: '16px',
+                // Allow scrolling on very small screens
+                overflowY: 'auto',
             }}
         >
             <div style={{
                 width: '100%', maxWidth: '540px',
                 backgroundColor: '#fff', borderRadius: '16px',
-                padding: '28px', boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
+                // Responsive padding: smaller on mobile
+                padding: 'clamp(16px, 4vw, 28px)',
+                boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
                 boxSizing: 'border-box',
                 animation: 'fadeInUp 0.2s ease',
+                // Prevent modal from being taller than viewport
+                maxHeight: 'calc(100vh - 32px)',
+                overflowY: 'auto',
+                // Ensure it doesn't shrink below a readable width
+                minWidth: 0,
+                // Push away from screen edges on very small screens
+                margin: 'auto',
             }}>
                 {/* Header */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-                    <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#111827', margin: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', gap: '12px' }}>
+                    <h2 style={{ fontSize: 'clamp(15px, 3vw, 18px)', fontWeight: 700, color: '#111827', margin: 0 }}>
                         OCR Extraction Review
                     </h2>
                     <button onClick={onClose} style={{
                         border: 'none', background: 'none', cursor: 'pointer',
-                        color: '#9ca3af', padding: '4px', display: 'flex',
+                        color: '#9ca3af', padding: '4px', display: 'flex', flexShrink: 0,
                     }}>
                         <X size={18} />
                     </button>
@@ -162,8 +173,10 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '14px 16px', borderRadius: '10px',
                     backgroundColor: '#f9fafb', marginBottom: '20px', gap: '12px',
+                    // Allow wrapping on very narrow screens
+                    flexWrap: 'wrap',
                 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                         <div style={{
                             width: '42px', height: '42px', borderRadius: '10px',
                             backgroundColor: '#e6f7f7',
@@ -172,11 +185,11 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                         }}>
                             {sourceInitial[log.sourceType]}
                         </div>
-                        <div>
-                            <p style={{ fontSize: '14px', fontWeight: 600, color: '#111827', margin: 0 }}>
+                        <div style={{ minWidth: 0 }}>
+                            <p style={{ fontSize: '14px', fontWeight: 600, color: '#111827', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {sourceEntryLabel[log.sourceType]}
                             </p>
-                            <p style={{ fontSize: '12.5px', color: '#9ca3af', margin: '2px 0 0 0' }}>
+                            <p style={{ fontSize: '12.5px', color: '#9ca3af', margin: '2px 0 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {log.clinic} • {log.recordDate}
                             </p>
                         </div>
@@ -195,13 +208,18 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                     </div>
                 </div>
 
-                {/* Two amount cards */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
+                {/* Two amount cards — stack to single column on narrow screens */}
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                    gap: '12px',
+                    marginBottom: '20px',
+                }}>
                     <div style={{ padding: '16px', borderRadius: '10px', border: '1px solid #e5e7eb', backgroundColor: '#fff' }}>
                         <p style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 8px 0' }}>
                             OCR Extracted Amount
                         </p>
-                        <p style={{ fontSize: '26px', fontWeight: 700, color: '#111827', margin: '0 0 10px 0', lineHeight: 1 }}>
+                        <p style={{ fontSize: 'clamp(20px, 5vw, 26px)', fontWeight: 700, color: '#111827', margin: '0 0 10px 0', lineHeight: 1 }}>
                             {log.ocrExtracted}
                         </p>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -214,7 +232,7 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                         <p style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 8px 0' }}>
                             EHR Ledger Balance
                         </p>
-                        <p style={{ fontSize: '26px', fontWeight: 700, color: '#111827', margin: '0 0 10px 0', lineHeight: 1 }}>
+                        <p style={{ fontSize: 'clamp(20px, 5vw, 26px)', fontWeight: 700, color: '#111827', margin: '0 0 10px 0', lineHeight: 1 }}>
                             {log.reportedAmount}
                         </p>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -251,25 +269,29 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                     />
                 </div>
 
-                {/* Footer buttons */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                {/* Footer buttons — wrap gracefully on small screens */}
+                <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    gap: '10px', flexWrap: 'wrap',
+                }}>
                     <button
                         onClick={onClose}
                         style={{
                             padding: '10px 20px', borderRadius: '8px',
                             border: 'none', backgroundColor: 'transparent',
                             fontSize: '14px', fontWeight: 500, color: '#374151',
-                            cursor: 'pointer',
+                            cursor: 'pointer', whiteSpace: 'nowrap',
                         }}
                     >
                         Close
                     </button>
-                    <div style={{ display: 'flex', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                         <button style={{
-                            padding: '10px 24px', borderRadius: '8px',
+                            padding: '10px 20px', borderRadius: '8px',
                             border: 'none', backgroundColor: '#dc2626',
                             fontSize: '14px', fontWeight: 600, color: '#fff',
                             cursor: 'pointer', transition: 'background-color 0.15s',
+                            whiteSpace: 'nowrap', flexShrink: 0,
                         }}
                             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#b91c1c')}
                             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#dc2626')}
@@ -277,10 +299,11 @@ function OcrReviewModal({ log, onClose }: { log: ReconciliationLog; onClose: () 
                             Discrepancy
                         </button>
                         <button style={{
-                            padding: '10px 24px', borderRadius: '8px',
+                            padding: '10px 20px', borderRadius: '8px',
                             border: 'none', backgroundColor: '#4db6b6',
                             fontSize: '14px', fontWeight: 600, color: '#fff',
                             cursor: 'pointer', transition: 'background-color 0.15s',
+                            whiteSpace: 'nowrap', flexShrink: 0,
                         }}
                             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
                             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
