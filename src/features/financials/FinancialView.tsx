@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { DollarSign, TrendingUp, AlertTriangle, X, Plus } from 'lucide-react';
+import { DollarSign, TrendingUp, AlertTriangle, X, Check, Info } from 'lucide-react';
 
 // ─── Role type ────────────────────────────────────────────────────────────────
 
@@ -25,20 +25,20 @@ interface Transaction {
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
 const ALL_TRANSACTIONS: Transaction[] = [
-    { id: '1', title: 'Medical Supplies Q4', date: 'Nov 12, 2023', amount: '$4,200', status: 'Approved', category: 'Supplies', submitter: 'John Doe' },
-    { id: '2', title: 'Pharmacy Partner Invoice', date: 'Nov 10, 2023', amount: '$8,750', status: 'Pending Review', category: 'Pharmacy', submitter: 'Jane Smith' },
-    { id: '3', title: 'Equipment Maintenance', date: 'Nov 08, 2023', amount: '$2,300', status: 'Rejected', category: 'Equipment', submitter: 'Mike D.' },
-    { id: '4', title: 'IT Infrastructure', date: 'Nov 06, 2023', amount: '$5,400', status: 'Approved', category: 'Services', submitter: 'Aisha R.' },
-    { id: '5', title: 'Utility Bills Oct', date: 'Nov 04, 2023', amount: '$1,100', status: 'Approved', category: 'Utilities', submitter: 'Tom K.' },
-    { id: '6', title: 'Vaccine Procurement', date: 'Nov 02, 2023', amount: '$3,600', status: 'Pending Review', category: 'Pharmacy', submitter: 'Dr. Chen' },
+    { id: '1', title: 'Medical Supplies Q4',    date: 'Nov 12, 2023', amount: '$4,200', status: 'Approved',       category: 'Supplies',   submitter: 'John Doe'  },
+    { id: '2', title: 'Pharmacy Partner Invoice',date: 'Nov 10, 2023', amount: '$8,750', status: 'Pending Review', category: 'Pharmacy',   submitter: 'Jane Smith' },
+    { id: '3', title: 'Equipment Maintenance',  date: 'Nov 08, 2023', amount: '$2,300', status: 'Rejected',       category: 'Equipment',  submitter: 'Mike D.'   },
+    { id: '4', title: 'IT Infrastructure',      date: 'Nov 06, 2023', amount: '$5,400', status: 'Approved',       category: 'Services',   submitter: 'Aisha R.'  },
+    { id: '5', title: 'Utility Bills Oct',      date: 'Nov 04, 2023', amount: '$1,100', status: 'Approved',       category: 'Utilities',  submitter: 'Tom K.'    },
+    { id: '6', title: 'Vaccine Procurement',    date: 'Nov 02, 2023', amount: '$3,600', status: 'Pending Review', category: 'Pharmacy',   submitter: 'Dr. Chen'  },
 ];
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
+// ─── Status Badge ─────────────────────────────────────────────────────────────
 
 const statusStyles: Record<TransactionStatus, { bg: string; color: string; border: string }> = {
-    'Approved': { bg: '#e6f7f2', color: '#0d9e6e', border: '#b3ead8' },
-    'Rejected': { bg: '#fdecea', color: '#e04545', border: '#f5b8b8' },
-    'Pending Review': { bg: '#fef9ec', color: '#d4920a', border: '#f5dfaa' },
+    'Approved':      { bg: '#e6f7f2', color: '#0d9e6e', border: '#b3ead8' },
+    'Rejected':      { bg: '#fdecea', color: '#e04545', border: '#f5b8b8' },
+    'Pending Review':{ bg: '#fef9ec', color: '#d4920a', border: '#f5dfaa' },
 };
 
 function StatusBadge({ status }: { status: TransactionStatus }) {
@@ -55,11 +55,13 @@ function StatusBadge({ status }: { status: TransactionStatus }) {
     );
 }
 
+// ─── Category Pill ────────────────────────────────────────────────────────────
+
 const categoryColors: Record<TransactionCategory, string> = {
-    Supplies: '#4db6b6',
-    Pharmacy: '#7c6ef5',
+    Supplies:  '#4db6b6',
+    Pharmacy:  '#7c6ef5',
     Equipment: '#f59e0b',
-    Services: '#3b82f6',
+    Services:  '#3b82f6',
     Utilities: '#6b7280',
 };
 
@@ -67,14 +69,9 @@ function CategoryPill({ category }: { category: TransactionCategory }) {
     const color = categoryColors[category];
     return (
         <span style={{
-            display: 'inline-block',
-            padding: '3px 12px',
-            borderRadius: '20px',
-            fontSize: '12px',
-            fontWeight: 500,
-            color,
-            border: `1px solid ${color}30`,
-            backgroundColor: `${color}10`,
+            display: 'inline-block', padding: '3px 12px', borderRadius: '20px',
+            fontSize: '12px', fontWeight: 500,
+            color, border: `1px solid ${color}30`, backgroundColor: `${color}10`,
             whiteSpace: 'nowrap',
         }}>
             {category}
@@ -82,140 +79,271 @@ function CategoryPill({ category }: { category: TransactionCategory }) {
     );
 }
 
-// ─── Log Expense Modal ────────────────────────────────────────────────────────
+// ─── Log New Expense Modal ────────────────────────────────────────────────────
+// Pixel-perfect match to the reference design image.
 
 function LogExpenseModal({ onClose }: { onClose: () => void }) {
     const [form, setForm] = useState({
-        title: '',
-        amount: '',
-        date: '',
+        transactionDate: '',
+        vendorName: '',
+        amount: '0.00',
         category: '',
-        notes: '',
+        location: '',
     });
 
-    const update = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-        setForm((f) => ({ ...f, [k]: e.target.value }));
+    const set = (key: keyof typeof form) =>
+        (e: React.ChangeEvent<HTMLInputElement>) =>
+            setForm((f) => ({ ...f, [key]: e.target.value }));
+
+    // Shared input style matching the design
+    const fieldInput: React.CSSProperties = {
+        width: '100%',
+        boxSizing: 'border-box',
+        padding: '10px 12px',
+        borderRadius: '8px',
+        border: '1px solid #e2e8f0',
+        fontSize: '14px',
+        color: '#374151',
+        outline: 'none',
+        fontFamily: 'inherit',
+        backgroundColor: '#fff',
+        transition: 'border-color 0.15s, box-shadow 0.15s',
+    };
+
+    const fieldLabel: React.CSSProperties = {
+        display: 'block',
+        fontSize: '11px',
+        fontWeight: 700,
+        color: '#6b7280',
+        textTransform: 'uppercase',
+        letterSpacing: '0.07em',
+        marginBottom: '7px',
+    };
+
+    const focusIn  = (e: React.FocusEvent<HTMLInputElement>) => {
+        e.currentTarget.style.borderColor = '#4db6b6';
+        e.currentTarget.style.boxShadow   = '0 0 0 3px rgba(77,182,182,0.12)';
+    };
+    const focusOut = (e: React.FocusEvent<HTMLInputElement>) => {
+        e.currentTarget.style.borderColor = '#e2e8f0';
+        e.currentTarget.style.boxShadow   = 'none';
+    };
 
     return (
-        <div
-            onClick={(e) => e.target === e.currentTarget && onClose()}
-            style={{
-                position: 'fixed', inset: 0, zIndex: 100,
-                backgroundColor: 'rgba(0,0,0,0.50)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                padding: '16px',
-            }}
-        >
-            <div style={{
-                width: '100%', maxWidth: '480px',
-                backgroundColor: '#fff', borderRadius: '16px',
-                padding: '28px', boxSizing: 'border-box',
-                boxShadow: '0 24px 64px rgba(0,0,0,0.18)',
-                animation: 'fadeInUp 0.2s ease',
-            }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-                    <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#111827', margin: 0 }}>
-                        Log New Expense
-                    </h2>
-                    <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex' }}>
-                        <X size={18} />
-                    </button>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    {[
-                        { label: 'Title', key: 'title', placeholder: 'e.g. Medical Supplies Q4' },
-                        { label: 'Amount', key: 'amount', placeholder: 'e.g. $4,200' },
-                        { label: 'Date', key: 'date', placeholder: 'yyyy-mm-dd', type: 'date' },
-                    ].map(({ label, key, placeholder, type }) => (
-                        <div key={key}>
-                            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>
-                                {label}
-                            </label>
-                            <input
-                                type={type ?? 'text'}
-                                value={form[key as keyof typeof form]}
-                                onChange={update(key as keyof typeof form)}
-                                placeholder={placeholder}
-                                style={{
-                                    width: '100%', boxSizing: 'border-box',
-                                    padding: '10px 14px', borderRadius: '8px',
-                                    border: '1px solid #e5e7eb', fontSize: '13.5px',
-                                    color: '#374151', outline: 'none',
-                                }}
-                                onFocus={(e) => (e.currentTarget.style.borderColor = '#4db6b6')}
-                                onBlur={(e) => (e.currentTarget.style.borderColor = '#e5e7eb')}
-                            />
-                        </div>
-                    ))}
-
-                    <div>
-                        <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>Category</label>
-                        <select
-                            value={form.category}
-                            onChange={update('category')}
+        <>
+            {/* ── Backdrop ── */}
+            <div
+                onClick={(e) => e.target === e.currentTarget && onClose()}
+                style={{
+                    position: 'fixed', inset: 0, zIndex: 100,
+                    backgroundColor: 'rgba(0,0,0,0.45)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    padding: '16px',
+                }}
+            >
+                {/* ── Modal card ── */}
+                <div
+                    style={{
+                        width: '100%',
+                        maxWidth: '480px',
+                        backgroundColor: '#fff',
+                        borderRadius: '16px',
+                        padding: '28px 28px 24px',
+                        boxSizing: 'border-box',
+                        boxShadow: '0 20px 60px rgba(0,0,0,0.18)',
+                        animation: 'fadeInUp 0.2s ease',
+                    }}
+                >
+                    {/* Header */}
+                    <div style={{
+                        display: 'flex', alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginBottom: '24px',
+                    }}>
+                        <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#111827', margin: 0 }}>
+                            Log New Business Expense
+                        </h2>
+                        <button
+                            onClick={onClose}
                             style={{
-                                width: '100%', boxSizing: 'border-box',
-                                padding: '10px 14px', borderRadius: '8px',
-                                border: '1px solid #e5e7eb', fontSize: '13.5px',
-                                color: '#374151', outline: 'none', backgroundColor: '#fff',
+                                border: 'none', background: 'none',
+                                cursor: 'pointer', color: '#9ca3af',
+                                display: 'flex', padding: '2px',
                             }}
                         >
-                            <option value="">Select a category</option>
-                            {(['Supplies', 'Pharmacy', 'Equipment', 'Services', 'Utilities'] as TransactionCategory[]).map((c) => (
-                                <option key={c} value={c}>{c}</option>
-                            ))}
-                        </select>
+                            <X size={18} />
+                        </button>
                     </div>
 
-                    <div>
-                        <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>Notes (optional)</label>
-                        <textarea
-                            value={form.notes}
-                            onChange={update('notes')}
-                            placeholder="Additional context..."
-                            rows={3}
-                            style={{
-                                width: '100%', boxSizing: 'border-box',
-                                padding: '10px 14px', borderRadius: '8px',
-                                border: '1px solid #e5e7eb', fontSize: '13.5px',
-                                color: '#374151', outline: 'none', resize: 'vertical', fontFamily: 'inherit',
-                            }}
-                            onFocus={(e) => (e.currentTarget.style.borderColor = '#4db6b6')}
-                            onBlur={(e) => (e.currentTarget.style.borderColor = '#e5e7eb')}
+                    {/* Row 1: Transaction Date + Vendor Name */}
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '14px',
+                        marginBottom: '16px',
+                    }}>
+                        <div>
+                            <label style={fieldLabel}>Transaction Date</label>
+                            <input
+                                type="date"
+                                value={form.transactionDate}
+                                onChange={set('transactionDate')}
+                                style={fieldInput}
+                                onFocus={focusIn}
+                                onBlur={focusOut}
+                            />
+                        </div>
+                        <div>
+                            <label style={fieldLabel}>Vendor Name</label>
+                            <input
+                                type="text"
+                                placeholder="e.g. McKesson"
+                                value={form.vendorName}
+                                onChange={set('vendorName')}
+                                style={fieldInput}
+                                onFocus={focusIn}
+                                onBlur={focusOut}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Row 2: Amount + Category */}
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '14px',
+                        marginBottom: '16px',
+                    }}>
+                        <div>
+                            <label style={fieldLabel}>Amount ($)</label>
+                            <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={form.amount}
+                                onChange={set('amount')}
+                                style={fieldInput}
+                                onFocus={(e) => {
+                                    focusIn(e);
+                                    if (form.amount === '0.00') setForm((f) => ({ ...f, amount: '' }));
+                                }}
+                                onBlur={(e) => {
+                                    focusOut(e);
+                                    if (!form.amount) setForm((f) => ({ ...f, amount: '0.00' }));
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <label style={fieldLabel}>Category</label>
+                            <input
+                                type="text"
+                                value={form.category}
+                                onChange={set('category')}
+                                style={fieldInput}
+                                onFocus={focusIn}
+                                onBlur={focusOut}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Row 3: Location (full width) */}
+                    <div style={{ marginBottom: '16px' }}>
+                        <label style={fieldLabel}>Location</label>
+                        <input
+                            type="text"
+                            value={form.location}
+                            onChange={set('location')}
+                            style={fieldInput}
+                            onFocus={focusIn}
+                            onBlur={focusOut}
                         />
                     </div>
-                </div>
 
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '24px' }}>
-                    <button onClick={onClose} style={{
-                        padding: '10px 22px', borderRadius: '8px',
-                        border: '1px solid #e5e7eb', backgroundColor: '#fff',
-                        fontSize: '14px', fontWeight: 500, color: '#374151', cursor: 'pointer',
+                    {/* Info banner */}
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        padding: '12px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f0fbfb',
+                        border: '1px solid #b3e8e8',
+                        marginBottom: '24px',
                     }}>
-                        Cancel
-                    </button>
-                    <button style={{
-                        padding: '10px 22px', borderRadius: '8px',
-                        border: 'none', backgroundColor: '#4db6b6',
-                        fontSize: '14px', fontWeight: 600, color: '#fff', cursor: 'pointer',
-                        transition: 'background-color 0.15s',
-                    }}
-                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
-                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
-                        onClick={onClose}
-                    >
-                        Submit Expense
-                    </button>
+                        <Info
+                            size={15}
+                            color="#4db6b6"
+                            style={{ flexShrink: 0, marginTop: '1px' }}
+                        />
+                        <p style={{
+                            fontSize: '13px',
+                            color: '#4b7b7b',
+                            margin: 0,
+                            lineHeight: 1.5,
+                        }}>
+                            New expenses are marked as{' '}
+                            <strong style={{ color: '#111827' }}>PENDING</strong>{' '}
+                            and require sign-off by an administrator before reflecting
+                            in monthly revenue targets.
+                        </p>
+                    </div>
+
+                    {/* Footer buttons */}
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-end',
+                        gap: '12px',
+                    }}>
+                        <button
+                            onClick={onClose}
+                            style={{
+                                padding: '10px 24px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                backgroundColor: 'transparent',
+                                fontSize: '14px',
+                                fontWeight: 500,
+                                color: '#374151',
+                                cursor: 'pointer',
+                            }}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={onClose}
+                            style={{
+                                padding: '10px 24px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                backgroundColor: '#4db6b6',
+                                fontSize: '14px',
+                                fontWeight: 600,
+                                color: '#fff',
+                                cursor: 'pointer',
+                                transition: 'background-color 0.15s',
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
+                            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
+                        >
+                            Submit for Review
+                        </button>
+                    </div>
                 </div>
             </div>
+
             <style>{`
                 @keyframes fadeInUp {
                     from { opacity: 0; transform: translateY(12px); }
                     to   { opacity: 1; transform: translateY(0); }
                 }
+                @media (max-width: 520px) {
+                    .expense-modal-grid {
+                        grid-template-columns: 1fr !important;
+                    }
+                }
             `}</style>
-        </div>
+        </>
     );
 }
 
@@ -262,50 +390,40 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
                 >
-                    <Plus size={15} />
-                    Log Expense
+                    Log New Expense
                 </button>
             </div>
 
             {/* ── KPI Cards ── */}
             <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+
                 {/* Monthly Expenses */}
                 <div style={{
-                    flex: '1 1 200px',
-                    backgroundColor: '#fff', border: '1px solid #e5e7eb',
-                    borderRadius: '12px', padding: '20px 22px',
-                    display: 'flex', flexDirection: 'column', gap: '10px',
+                    flex: '1 1 200px', backgroundColor: '#fff',
+                    border: '1px solid #e5e7eb', borderRadius: '12px',
+                    padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '10px',
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: '13px', color: '#6b7280' }}>Monthly Expenses</span>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '8px',
-                            backgroundColor: '#e6f7f7',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}>
+                        <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#e6f7f7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <DollarSign size={17} color="#4db6b6" strokeWidth={1.8} />
                         </div>
                     </div>
                     <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>$24,650</div>
                     <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
-                        <span style={{ color: '#22c55e', fontWeight: 600 }}>↑ 12.5%</span> vs last month
+                        <span style={{ color: '#4db6b6', fontWeight: 600 }}>↑ 12.5%</span> vs last month
                     </div>
                 </div>
 
                 {/* Pending Approvals */}
                 <div style={{
-                    flex: '1 1 200px',
-                    backgroundColor: '#fff', border: '1px solid #e5e7eb',
-                    borderRadius: '12px', padding: '20px 22px',
-                    display: 'flex', flexDirection: 'column', gap: '10px',
+                    flex: '1 1 200px', backgroundColor: '#fff',
+                    border: '1px solid #e5e7eb', borderRadius: '12px',
+                    padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '10px',
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: '13px', color: '#6b7280' }}>Pending Approvals</span>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '8px',
-                            backgroundColor: '#fef9ec',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}>
+                        <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#fef9ec', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <TrendingUp size={17} color="#d4920a" strokeWidth={1.8} />
                         </div>
                     </div>
@@ -315,26 +433,39 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                     </div>
                 </div>
 
-                {/* Flagged Items */}
+                {/* Approved Items */}
                 <div style={{
-                    flex: '1 1 200px',
-                    backgroundColor: '#fff', border: '1px solid #e5e7eb',
-                    borderRadius: '12px', padding: '20px 22px',
-                    display: 'flex', flexDirection: 'column', gap: '10px',
+                    flex: '1 1 200px', backgroundColor: '#fff',
+                    border: '1px solid #e5e7eb', borderRadius: '12px',
+                    padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '10px',
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '13px', color: '#6b7280' }}>Flagged Items</span>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '8px',
-                            backgroundColor: '#fdecea',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}>
-                            <AlertTriangle size={17} color="#e04545" strokeWidth={1.8} />
+                        <span style={{ fontSize: '13px', color: '#6b7280' }}>Approved Items</span>
+                        <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#e6f7f7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Check size={17} color="#4db6b6" strokeWidth={1.8} />
                         </div>
                     </div>
                     <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>3</div>
                     <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
-                        <span style={{ color: '#e04545', fontWeight: 600 }}>&uarr; 1</span> new this week
+                        <span style={{ color: '#4db6b6', fontWeight: 600 }}>↑ 1</span> new this week
+                    </div>
+                </div>
+
+                {/* Requests */}
+                <div style={{
+                    flex: '1 1 200px', backgroundColor: '#fff',
+                    border: '1px solid #e5e7eb', borderRadius: '12px',
+                    padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '10px',
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: '13px', color: '#6b7280' }}>Requests</span>
+                        <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#fdecea', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <AlertTriangle size={17} color="#e04545" strokeWidth={1.8} />
+                        </div>
+                    </div>
+                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>3 Total</div>
+                    <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
+                        <span style={{ color: '#e04545', fontWeight: 600 }}>↑ 1</span> new this week
                     </div>
                 </div>
             </div>
@@ -367,10 +498,12 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                         </thead>
                         <tbody>
                             {transactions.map((tx, idx) => (
-                                <tr key={tx.id} style={{
-                                    borderBottom: idx < transactions.length - 1 ? '1px solid #f3f4f6' : 'none',
-                                    transition: 'background-color 0.12s',
-                                }}
+                                <tr
+                                    key={tx.id}
+                                    style={{
+                                        borderBottom: idx < transactions.length - 1 ? '1px solid #f3f4f6' : 'none',
+                                        transition: 'background-color 0.12s',
+                                    }}
                                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f9fafb')}
                                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                                 >

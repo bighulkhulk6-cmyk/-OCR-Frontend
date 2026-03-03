@@ -68,7 +68,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // ── Auth store ──
     const { user, logout, isAuthenticated } = useAuthStore();
 
-    // Derived display values — use optional chaining to stay safe before the early return
+    // Derived display values
     const displayName = user?.name ?? '';
     const displayRole = user?.role ? formatRole(user.role) : '';
     const displayEmail = (user as { email?: string } | null)?.email ?? '';
@@ -125,8 +125,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         router.push('/');
     };
 
-    // Final safety: If not authenticated or user data is missing, don't render dashboard UI
-    // This is placed AFTER all hooks to follow React rules, but BEFORE return to prevent UI flashes.
     if (!isAuthenticated || !user) {
         return null;
     }
@@ -145,7 +143,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 />
             )}
 
-            {/* ── Sidebar ── */}
+            {/* ── Sidebar ──
+                FIX 1: On mobile (<md) sidebar is off-screen by default (translateX(-100%))
+                        and slides in only when mobileOpen=true.
+                        On md+ it is always visible at translateX(0), no overlay needed.
+            ── */}
             <aside
                 style={{
                     position: 'fixed',
@@ -156,10 +158,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     display: 'flex',
                     flexDirection: 'column',
                     zIndex: 50,
-                    transform: mobileOpen ? 'translateX(0)' : undefined,
                     transition: 'transform 0.25s ease',
                 }}
-                className="sidebar-panel"
+                className={`sidebar-panel ${mobileOpen ? 'sidebar-open' : ''}`}
             >
                 {/* Brand header */}
                 <div
@@ -247,56 +248,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </nav>
             </aside>
 
-            {/* ── Main ── */}
-            <div
-                style={{ marginLeft: `${SIDEBAR_W}px` }}
-                className="main-content"
-            >
-                {/* Top header */}
-                <header
-                    style={{
-                        height: '64px',
-                        position: 'sticky',
-                        top: 0,
-                        zIndex: 30,
-                        backgroundColor: '#fff',
-                        borderBottom: '1px solid #e5e7eb',
-                        display: 'flex',
-                        alignItems: 'center',
-                        padding: '0 24px',
-                        gap: '16px',
-                    }}
-                >
-                    {/* Mobile menu toggle */}
+            {/* ── Main ──
+                FIX 2: On mobile (<md) no left margin — sidebar overlays content.
+                        On md+ restore the 232px margin via the responsive class.
+            ── */}
+            <div className="main-content">
+
+                {/* ── Top header ──
+                    FIX 3: Reduced horizontal padding on small screens via responsive class.
+                    FIX 4: Header children use min-width:0 so flex items don't overflow.
+                ── */}
+                <header className="dashboard-header">
+
+                    {/* FIX 5: Mobile menu toggle — shown via CSS only on <md screens */}
                     <button
                         onClick={() => setMobileOpen(true)}
                         className="mobile-menu-btn"
+                        aria-label="Open menu"
                         style={{
-                            display: 'none',
                             padding: '6px',
                             border: 'none',
                             backgroundColor: 'transparent',
                             cursor: 'pointer',
                             color: '#6b7280',
+                            flexShrink: 0,
                         }}
                     >
                         <Menu size={20} />
                     </button>
 
-                    {/* Search */}
-                    <div
-                        style={{
-                            flex: 1,
-                            maxWidth: '360px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 14px',
-                            borderRadius: '8px',
-                            backgroundColor: '#f9fafb',
-                            border: '1px solid #e5e7eb',
-                        }}
-                    >
+                    {/* FIX 6: Search bar — hidden on very small screens, visible md+
+                        Uses flex:1 with a max-width cap; min-width:0 prevents overflow.
+                    ── */}
+                    <div className="header-search">
                         <Search size={15} color="#9ca3af" />
                         <input
                             type="text"
@@ -308,6 +292,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 fontSize: '13.5px',
                                 color: '#374151',
                                 flex: 1,
+                                minWidth: 0,
                             }}
                         />
                     </div>
@@ -316,7 +301,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     <div style={{ flex: 1 }} />
 
                     {/* Right side */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+
                         {/* Notification bell */}
                         <button
                             style={{
@@ -326,6 +312,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 backgroundColor: 'transparent',
                                 cursor: 'pointer',
                                 color: '#6b7280',
+                                flexShrink: 0,
                             }}
                             aria-label="Notifications"
                         >
@@ -343,8 +330,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </button>
 
                         {/* ── User dropdown wrapper ── */}
-                        <div ref={dropdownRef} style={{ position: 'relative' }}>
-                            {/* Trigger button */}
+                        <div ref={dropdownRef} style={{ position: 'relative', minWidth: 0 }}>
+                            {/* Trigger button
+                                FIX 7: Name+role text hidden on small screens to avoid overflow.
+                                        Only avatar + chevron shown on mobile.
+                            ── */}
                             <button
                                 id="user-menu-trigger"
                                 onClick={() => setDropdownOpen((prev) => !prev)}
@@ -353,14 +343,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 style={{
                                     display: 'flex',
                                     alignItems: 'center',
-                                    gap: '10px',
+                                    gap: '8px',
                                     cursor: 'pointer',
                                     background: 'none',
                                     border: 'none',
-                                    padding: '4px 8px',
+                                    padding: '4px 6px',
                                     borderRadius: '10px',
                                     transition: 'background-color 0.15s',
                                     backgroundColor: dropdownOpen ? '#f3f4f6' : 'transparent',
+                                    minWidth: 0,
                                 }}
                                 onMouseEnter={(e) => {
                                     if (!dropdownOpen) e.currentTarget.style.backgroundColor = '#f9fafb';
@@ -403,17 +394,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     </div>
                                 )}
 
-                                {/* Name + Role */}
-                                <div style={{ textAlign: 'left' }}>
-                                    <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#111827', lineHeight: 1.2 }}>
+                                {/* FIX 7: Name + Role hidden on mobile via CSS class */}
+                                <div className="user-text-info" style={{ textAlign: 'left', minWidth: 0 }}>
+                                    <div
+                                        style={{
+                                            fontSize: '13.5px', fontWeight: 600, color: '#111827',
+                                            lineHeight: 1.2, whiteSpace: 'nowrap',
+                                            overflow: 'hidden', textOverflow: 'ellipsis',
+                                            maxWidth: '120px',
+                                        }}
+                                    >
                                         {displayName}
                                     </div>
-                                    <div style={{ fontSize: '11.5px', color: '#9ca3af', lineHeight: 1.2 }}>
+                                    <div style={{ fontSize: '11.5px', color: '#9ca3af', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
                                         {displayRole}
                                     </div>
                                 </div>
 
-                                {/* Chevron — rotates when open */}
+                                {/* Chevron */}
                                 <ChevronDown
                                     size={15}
                                     color="#9ca3af"
@@ -455,7 +453,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                             gap: '12px',
                                         }}
                                     >
-                                        {/* Large avatar */}
                                         {user?.avatar ? (
                                             <img
                                                 src={user.avatar}
@@ -490,12 +487,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                         <div style={{ minWidth: 0 }}>
                                             <div
                                                 style={{
-                                                    fontSize: '13.5px',
-                                                    fontWeight: 700,
-                                                    color: '#111827',
-                                                    whiteSpace: 'nowrap',
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
+                                                    fontSize: '13.5px', fontWeight: 700, color: '#111827',
+                                                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                                                 }}
                                             >
                                                 {displayName}
@@ -503,12 +496,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                             {displayEmail && (
                                                 <div
                                                     style={{
-                                                        fontSize: '11.5px',
-                                                        color: '#9ca3af',
-                                                        whiteSpace: 'nowrap',
-                                                        overflow: 'hidden',
-                                                        textOverflow: 'ellipsis',
-                                                        marginTop: '1px',
+                                                        fontSize: '11.5px', color: '#9ca3af',
+                                                        whiteSpace: 'nowrap', overflow: 'hidden',
+                                                        textOverflow: 'ellipsis', marginTop: '1px',
                                                     }}
                                                 >
                                                     {displayEmail}
@@ -518,13 +508,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                                 style={{
                                                     marginTop: '4px',
                                                     display: 'inline-block',
-                                                    fontSize: '10.5px',
-                                                    fontWeight: 600,
-                                                    color: '#3a9fa0',
-                                                    backgroundColor: '#e6f7f7',
-                                                    borderRadius: '20px',
-                                                    padding: '1px 8px',
-                                                    letterSpacing: '0.3px',
+                                                    fontSize: '10.5px', fontWeight: 600, color: '#3a9fa0',
+                                                    backgroundColor: '#e6f7f7', borderRadius: '20px',
+                                                    padding: '1px 8px', letterSpacing: '0.3px',
                                                 }}
                                             >
                                                 {displayRole}
@@ -534,75 +520,37 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                                     {/* Menu items */}
                                     <div style={{ padding: '6px' }}>
-                                        {/* Profile item */}
                                         <button
                                             role="menuitem"
-                                            onClick={() => {
-                                                setDropdownOpen(false);
-                                                router.push('/profile');
-                                            }}
+                                            onClick={() => { setDropdownOpen(false); router.push('/profile'); }}
                                             style={{
-                                                width: '100%',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '10px',
-                                                padding: '9px 12px',
-                                                border: 'none',
-                                                backgroundColor: 'transparent',
-                                                borderRadius: '8px',
-                                                fontSize: '13.5px',
-                                                color: '#374151',
-                                                cursor: 'pointer',
-                                                textAlign: 'left',
-                                                transition: 'background-color 0.12s',
+                                                width: '100%', display: 'flex', alignItems: 'center', gap: '10px',
+                                                padding: '9px 12px', border: 'none', backgroundColor: 'transparent',
+                                                borderRadius: '8px', fontSize: '13.5px', color: '#374151',
+                                                cursor: 'pointer', textAlign: 'left', transition: 'background-color 0.12s',
                                             }}
-                                            onMouseEnter={(e) => {
-                                                e.currentTarget.style.backgroundColor = '#f3f4f6';
-                                            }}
-                                            onMouseLeave={(e) => {
-                                                e.currentTarget.style.backgroundColor = 'transparent';
-                                            }}
+                                            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#f3f4f6'; }}
+                                            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
                                         >
                                             <User size={15} color="#6b7280" />
                                             My Profile
                                         </button>
 
-                                        {/* Divider */}
-                                        <div
-                                            style={{
-                                                height: '1px',
-                                                backgroundColor: '#f3f4f6',
-                                                margin: '4px 0',
-                                            }}
-                                        />
+                                        <div style={{ height: '1px', backgroundColor: '#f3f4f6', margin: '4px 0' }} />
 
-                                        {/* Sign Out */}
                                         <button
                                             id="logout-btn"
                                             role="menuitem"
                                             onClick={handleLogout}
                                             style={{
-                                                width: '100%',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '10px',
-                                                padding: '9px 12px',
-                                                border: 'none',
-                                                backgroundColor: 'transparent',
-                                                borderRadius: '8px',
-                                                fontSize: '13.5px',
-                                                color: '#ef4444',
-                                                cursor: 'pointer',
-                                                textAlign: 'left',
-                                                fontWeight: 500,
+                                                width: '100%', display: 'flex', alignItems: 'center', gap: '10px',
+                                                padding: '9px 12px', border: 'none', backgroundColor: 'transparent',
+                                                borderRadius: '8px', fontSize: '13.5px', color: '#ef4444',
+                                                cursor: 'pointer', textAlign: 'left', fontWeight: 500,
                                                 transition: 'background-color 0.12s',
                                             }}
-                                            onMouseEnter={(e) => {
-                                                e.currentTarget.style.backgroundColor = '#fef2f2';
-                                            }}
-                                            onMouseLeave={(e) => {
-                                                e.currentTarget.style.backgroundColor = 'transparent';
-                                            }}
+                                            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#fef2f2'; }}
+                                            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
                                         >
                                             <LogOut size={15} color="#ef4444" />
                                             Sign Out
@@ -619,17 +567,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     className="page-content"
                     style={{
                         flex: 1,
-                        /* Fluid padding: 16px on mobile → 28px on desktop */
                         padding: 'clamp(16px, 3vw, 28px)',
                         backgroundColor: '#f9fafb',
-                        /* Allow vertical scroll on content, block horizontal */
                         overflowX: 'hidden',
                         overflowY: 'auto',
-                        /* Grow to fill remaining column height */
                         minHeight: 0,
                     }}
                 >
-                    {/* Only render children if role matches path to prevent flashes */}
                     {(() => {
                         if (!user) return null;
                         const isSuperAdminPath = pathname.startsWith('/super-admin');
@@ -638,7 +582,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         const isProfilePath = pathname.startsWith('/profile');
 
                         if (isProfilePath) return children;
-
                         if (user.role === 'super_admin' && !isSuperAdminPath) return null;
                         if (user.role === 'admin' && !isAdminPath) return null;
                         if (user.role === 'user' && !isUserPath) return null;
@@ -648,11 +591,111 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </main>
             </div>
 
-            {/* ── Dropdown animation (responsive rules are in globals.css) ── */}
+            {/* ── All responsive rules in one place ── */}
             <style>{`
                 @keyframes dropdownFadeIn {
                     from { opacity: 0; transform: translateY(-6px) scale(0.97); }
-                    to   { opacity: 1; transform: translateY(0)   scale(1);    }
+                    to   { opacity: 1; transform: translateY(0) scale(1); }
+                }
+
+                /* ── Sidebar: off-screen by default on mobile ── */
+                .sidebar-panel {
+                    transform: translateX(-100%);
+                }
+                .sidebar-panel.sidebar-open {
+                    transform: translateX(0);
+                }
+
+                /* ── lg+ (1024px): sidebar always visible, no transform ── */
+                @media (min-width: 1024px) {
+                    .sidebar-panel {
+                        transform: translateX(0) !important;
+                    }
+                }
+
+                /* ── Main content: no left margin below lg (sidebar overlays) ── */
+                .main-content {
+                    margin-left: 0;
+                    display: flex;
+                    flex-direction: column;
+                    min-height: 100vh;
+                }
+                @media (min-width: 1024px) {
+                    .main-content {
+                        margin-left: ${SIDEBAR_W}px;
+                    }
+                }
+                /* ── Header: tighter padding on mobile ── */
+                .dashboard-header {
+                    height: 64px;
+                    position: sticky;
+                    top: 0;
+                    z-index: 30;
+                    background-color: #fff;
+                    border-bottom: 1px solid #e5e7eb;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    padding: 0 12px;
+                }
+                @media (min-width: 640px) {
+                    .dashboard-header {
+                        padding: 0 20px;
+                        gap: 12px;
+                    }
+                }
+                @media (min-width: 768px) {
+                    .dashboard-header {
+                        padding: 0 24px;
+                        gap: 16px;
+                    }
+                }
+
+                /* ── Mobile menu button: shown only below md ── */
+                .mobile-menu-btn {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
+                }
+                @media (min-width: 1024px) {
+                    .mobile-menu-btn {
+                        display: none;
+                    }
+                }
+
+                /* ── Search bar: hidden on very small screens, visible sm+ ── */
+                .header-search {
+                    display: none;
+                }
+                @media (min-width: 480px) {
+                    .header-search {
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        padding: 8px 14px;
+                        border-radius: 8px;
+                        background-color: #f9fafb;
+                        border: 1px solid #e5e7eb;
+                        flex: 1;
+                        min-width: 0;
+                        max-width: 240px;
+                    }
+                }
+                @media (min-width: 768px) {
+                    .header-search {
+                        max-width: 360px;
+                    }
+                }
+
+                /* ── User name+role text: hidden on mobile, shown sm+ ── */
+                .user-text-info {
+                    display: none;
+                }
+                @media (min-width: 480px) {
+                    .user-text-info {
+                        display: block;
+                    }
                 }
             `}</style>
         </div>
