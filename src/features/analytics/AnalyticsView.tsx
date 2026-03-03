@@ -36,22 +36,24 @@ const ALL_KPI_CARDS = [
         value: '$1,245,800',
         icon: DollarSign,
         iconColor: '#4db6b6',
-        iconBg: '#e6f7f7',
+        iconBg: '#59B6B51A',
         trend: '+',
         trendPct: '25%',
-        trendColor: '#22c55e',
+        trendColor: '#59B6B5',
         trendLabel: 'this month',
         trendArrow: '↑',
+
+
     },
     {
         label: 'Leakage Identified',
         value: '$12,400',
         icon: Triangle,
         iconColor: '#4db6b6',
-        iconBg: '#e6f7f7',
+        iconBg: '#59B6B51A',
         trend: '+',
         trendPct: '25%',
-        trendColor: '#22c55e',
+        trendColor: '#59B6B5',
         trendLabel: 'this month',
         trendArrow: '↑',
     },
@@ -60,7 +62,7 @@ const ALL_KPI_CARDS = [
         value: '94.2%',
         icon: Activity,
         iconColor: '#4db6b6',
-        iconBg: '#e6f7f7',
+        iconBg: '#59B6B51A',
         trend: '-',
         trendPct: '5%',
         trendColor: '#ef4444',
@@ -72,10 +74,10 @@ const ALL_KPI_CARDS = [
         value: '94.2%',
         icon: TrendingUp,
         iconColor: '#4db6b6',
-        iconBg: '#e6f7f7',
+        iconBg: '#59B6B51A',
         trend: '+',
         trendPct: '1.5%',
-        trendColor: '#22c55e',
+        trendColor: '#59B6B5',
         trendLabel: 'ongoing now',
         trendArrow: '↑',
     },
@@ -320,7 +322,7 @@ export default function AnalyticsView({ role: _role }: AnalyticsViewProps) {
                             padding: '9px 18px',
                             borderRadius: '8px',
                             border: 'none',
-                            backgroundColor: '#4db6b6',
+                            backgroundColor: '#59B6B5',
                             fontSize: '13.5px',
                             color: '#fff',
                             fontWeight: 600,
@@ -432,7 +434,7 @@ export default function AnalyticsView({ role: _role }: AnalyticsViewProps) {
                     <div style={{ marginTop: '16px', borderTop: '1px solid #f3f4f6', paddingTop: '14px' }}>
                         <p style={{ fontSize: '13px', color: '#374151', margin: 0, fontWeight: 500 }}>
                             Trending up by{' '}
-                            <span style={{ color: '#22c55e', fontWeight: 600 }}>5.2%</span>
+                            <span style={{ color: '#59B6B5', fontWeight: 600 }}>5.2%</span>
                             {' '}this month{' '}
                             <span style={{ fontSize: '14px' }}>↗</span>
                         </p>

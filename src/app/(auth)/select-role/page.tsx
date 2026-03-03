@@ -41,7 +41,6 @@ function SelectRoleContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const mode = searchParams.get('mode') === 'login' ? 'login' : 'signup';
-
     const isLogin = mode === 'login';
 
     const handleRoleSelect = (roleId: string) => {
@@ -61,18 +60,18 @@ function SelectRoleContent() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 background: 'linear-gradient(135deg, #f0f9ff 0%, #e8f5f5 50%, #f5f3ff 100%)',
-                padding: '24px',
+                padding: '16px',
                 boxSizing: 'border-box',
             }}
         >
-            {/* Card */}
+            
             <div
                 style={{
                     width: '100%',
                     maxWidth: '520px',
                     backgroundColor: '#ffffff',
                     borderRadius: '24px',
-                    padding: '40px 36px 32px',
+                    padding: 'clamp(20px, 5vw, 40px) clamp(16px, 5vw, 36px) clamp(20px, 4vw, 32px)',
                     boxShadow: '0 4px 6px -1px rgba(0,0,0,0.07), 0 20px 60px -10px rgba(0,0,0,0.12)',
                     boxSizing: 'border-box',
                 }}
@@ -91,7 +90,7 @@ function SelectRoleContent() {
                         border: 'none',
                         cursor: 'pointer',
                         padding: '0',
-                        marginBottom: '28px',
+                        marginBottom: '24px',
                         transition: 'color 0.15s',
                     }}
                     onMouseEnter={(e) => (e.currentTarget.style.color = '#111827')}
@@ -102,7 +101,7 @@ function SelectRoleContent() {
                 </button>
 
                 {/* Header */}
-                <div style={{ marginBottom: '32px' }}>
+                <div style={{ marginBottom: '24px' }}>
                     {/* Mode badge */}
                     <div
                         style={{
@@ -117,7 +116,7 @@ function SelectRoleContent() {
                             fontWeight: 600,
                             letterSpacing: '0.04em',
                             textTransform: 'uppercase',
-                            marginBottom: '16px',
+                            marginBottom: '14px',
                         }}
                     >
                         {isLogin ? <LogIn size={12} /> : <UserPlus size={12} />}
@@ -126,7 +125,7 @@ function SelectRoleContent() {
 
                     <h1
                         style={{
-                            fontSize: '26px',
+                            fontSize: 'clamp(20px, 5vw, 26px)',
                             fontWeight: 700,
                             color: '#111827',
                             margin: '0 0 8px 0',
@@ -146,12 +145,12 @@ function SelectRoleContent() {
                     >
                         {isLogin
                             ? 'Select your role to access your personalised dashboard.'
-                            : 'Select the role that best describes how you\'ll use the platform.'}
+                            : "Select the role that best describes how you'll use the platform."}
                     </p>
                 </div>
 
                 {/* Role Cards */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {roles.map((item) => {
                         const Icon = item.icon;
                         return (
@@ -163,7 +162,7 @@ function SelectRoleContent() {
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
-                                    padding: '16px 20px',
+                                    padding: 'clamp(12px, 3vw, 16px) clamp(12px, 4vw, 20px)',
                                     borderRadius: '14px',
                                     border: '1.5px solid #E5E7EB',
                                     backgroundColor: '#FAFAFA',
@@ -171,7 +170,7 @@ function SelectRoleContent() {
                                     textAlign: 'left',
                                     transition: 'all 0.18s ease',
                                     boxSizing: 'border-box',
-                                    gap: '12px',
+                                    gap: '10px',
                                 }}
                                 onMouseEnter={(e) => {
                                     e.currentTarget.style.borderColor = item.accentColor;
@@ -187,13 +186,12 @@ function SelectRoleContent() {
                                 }}
                             >
                                 {/* Left: Icon + Text */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: 0 }}>
-                                    {/* Icon container */}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
                                     <div
                                         style={{
-                                            width: '44px',
-                                            height: '44px',
-                                            borderRadius: '12px',
+                                            width: '40px',
+                                            height: '40px',
+                                            borderRadius: '10px',
                                             backgroundColor: item.iconBg,
                                             display: 'flex',
                                             alignItems: 'center',
@@ -201,14 +199,14 @@ function SelectRoleContent() {
                                             flexShrink: 0,
                                         }}
                                     >
-                                        <Icon size={20} color={item.iconColor} strokeWidth={1.75} />
+                                        <Icon size={18} color={item.iconColor} strokeWidth={1.75} />
                                     </div>
 
-                                    {/* Role + Description */}
-                                    <div style={{ minWidth: 0 }}>
+                                    
+                                    <div style={{ minWidth: 0, flex: 1 }}>
                                         <div
                                             style={{
-                                                fontSize: '15px',
+                                                fontSize: 'clamp(13px, 3vw, 15px)',
                                                 fontWeight: 600,
                                                 color: '#111827',
                                                 lineHeight: '1.3',
@@ -219,13 +217,13 @@ function SelectRoleContent() {
                                         </div>
                                         <div
                                             style={{
-                                                fontSize: '12.5px',
+                                                fontSize: 'clamp(11px, 2.5vw, 12.5px)',
                                                 fontWeight: 400,
                                                 color: '#9CA3AF',
-                                                lineHeight: '1.4',
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
+                                                lineHeight: '1.45',
+                                                /* FIX 6: allow wrapping, no truncation */
+                                                whiteSpace: 'normal',
+                                                wordBreak: 'break-word',
                                             }}
                                         >
                                             {item.description}
@@ -241,7 +239,7 @@ function SelectRoleContent() {
                 </div>
 
                 {/* Footer */}
-                <div style={{ marginTop: '28px', textAlign: 'center' }}>
+                <div style={{ marginTop: '24px', textAlign: 'center' }}>
                     <p style={{ fontSize: '13px', color: '#9CA3AF', margin: 0 }}>
                         {isLogin ? "Don't have an account?" : 'Already have an account?'}{' '}
                         <button
