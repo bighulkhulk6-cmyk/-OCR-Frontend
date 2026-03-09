@@ -33,3 +33,47 @@ export interface QueryParams {
     sortOrder?: 'asc' | 'desc';
     filters?: Record<string, string | string[]>;
 }
+
+// ===========================================
+// OCR & Pricing Data Types (For Backend API)
+// ===========================================
+
+export interface OcrInvoiceHeader {
+    vendorName: string;
+    invoiceNumber: string;
+    date: string;
+    totalAmount: number;
+    location?: string;
+    contactEmail?: string;
+    phone?: string;
+    contractEnd?: string;
+}
+
+export interface InvoiceLineItem {
+    description: string;
+    qty: number;
+    unitPrice: number;
+    totalPrice: number;
+    sku?: string;
+    ndc?: string;
+}
+
+export interface OcrResult {
+    documentId: string;
+    header: OcrInvoiceHeader;
+    lineItems: InvoiceLineItem[];
+    confidenceScore: number;
+    flags: string[];
+}
+
+export interface PricingComparison {
+    invoicePrice: number;
+    contractPrice: number;
+    variance: number;
+    isDiscrepancy: boolean;
+}
+
+export interface PricingApi {
+    compareInvoice: (ocrResult: OcrResult, vendorId: string) => Promise<ApiResponse<PricingComparison>>;
+    updateContractedPrice: (vendorId: string, productId: string, newPrice: number) => Promise<ApiResponse<void>>;
+}

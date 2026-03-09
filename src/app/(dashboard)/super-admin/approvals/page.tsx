@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useDashboard } from '@/Context/dashboard-context';
 import { ClipboardList, CheckCircle, XCircle, ArrowLeft } from 'lucide-react';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -466,7 +467,38 @@ export default function SuperAdminApprovals() {
     const [items, setItems] = useState<ApprovalItem[]>(INITIAL_ITEMS);
     const [toast, setToast] = useState<{ message: string; type: 'approve' | 'reject' } | null>(null);
     const [detailId, setDetailId] = useState<string | null>(null);
+    const { pendingApprovals, clearPendingApprovals, updateExpenseStatus } = useDashboard();
 
+    useEffect(() => {
+        if (pendingApprovals.length === 0) return;
+
+        setItems(prev => {
+            const existingRefs = new Set(prev.map(i => i.invoiceRef));
+            const distinctPending = pendingApprovals.filter(p => !existingRefs.has(p.invoiceRef));
+            if (distinctPending.length === 0) return prev;
+
+            const newItems: ApprovalItem[] = distinctPending.map((p) => ({
+                id: p.invoiceRef + '-' + Date.now(),
+                title: p.title,
+                requester: p.requester,
+                date: p.date,
+                description: p.description,
+                amount: p.amount,
+                status: 'pending' as const,
+                vendor: p.vendor,
+                invoiceRef: p.invoiceRef,
+                documentDate: p.documentDate,
+                totalAmount: p.totalAmount,
+                lineItems: [],
+                clinicLocation: p.clinicLocation,
+                uploadedBy: 'System — Tracker',
+                uploadDate: p.date,
+            }));
+            return [...newItems, ...prev];
+        });
+
+        clearPendingApprovals();
+    }, [pendingApprovals]);
     const pendingCount = items.filter(i => i.status === 'pending').length;
 
     const showToast = (message: string, type: 'approve' | 'reject') => {
@@ -478,12 +510,20 @@ export default function SuperAdminApprovals() {
         setItems(prev => prev.map(item => item.id === id ? { ...item, status: 'approved' } : item));
         const item = items.find(i => i.id === id);
         showToast(`Approved: ${item?.title}`, 'approve');
+        // Sync status back to FinancialView transaction table
+        if (item?.invoiceRef?.startsWith('exp-')) {
+            updateExpenseStatus(item.invoiceRef, 'Approved', 'Super Admin');
+        }
     };
 
     const handleReject = (id: string) => {
         setItems(prev => prev.map(item => item.id === id ? { ...item, status: 'rejected' } : item));
         const item = items.find(i => i.id === id);
         showToast(`Rejected: ${item?.title}`, 'reject');
+        // Sync status back to FinancialView transaction table
+        if (item?.invoiceRef?.startsWith('exp-')) {
+            updateExpenseStatus(item.invoiceRef, 'Rejected', 'Super Admin');
+        }
     };
 
     // ── Detail page ──
