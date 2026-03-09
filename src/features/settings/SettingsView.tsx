@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
+import { useDashboard } from '@/Context/dashboard-context';
 
 // ─── Role type ────────────────────────────────────────────────────────────────
 
@@ -315,6 +316,7 @@ interface SettingsViewProps {
 }
 
 export default function SettingsView({ role }: SettingsViewProps) {
+    const { clearAllLogs } = useDashboard();
     // Intelligence & OCR
     const [automatedVerification, setAutomatedVerification] = useState(true);
     const [ocrThreshold, setOcrThreshold] = useState('98%');
@@ -344,11 +346,14 @@ export default function SettingsView({ role }: SettingsViewProps) {
 
     const handleResetConfirm = () => {
         setShowReset(false);
+        // Reset form fields to defaults
         setAutomatedVerification(false);
         setOcrThreshold('98%');
         setVarianceTolerance('46%');
         setMultiLevelApproval(false);
         setSyncFrequency('Daily');
+        // Clear all live logs from shared context
+        clearAllLogs();
 
         if (toastTimer.current) clearTimeout(toastTimer.current);
         setToastType('reset');

@@ -5,28 +5,31 @@ import {
   Search, ChevronLeft, ChevronRight, Plus, X,
   SlidersHorizontal, MoreVertical, User, Trash2,
   MapPin, Mail, Phone, Calendar, ArrowLeft, Pencil,
-  ShieldCheck,
+  ShieldCheck, FolderOpen,
 } from 'lucide-react';
+import {
+  useDashboard,
+  ContextVendor,
+  VendorProduct as ContextVendorProduct,
+  VendorStatus,
+  VendorType,
+  ComplianceStatus,
+  SharedVendorUpdate,
+} from '@/Context/dashboard-context';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────────────────────────────────────────
-export type VendorsRole   = 'super_admin' | 'admin' | 'user';
-export type VendorStatus  = 'Active' | 'Pending' | 'Flagged' | 'Inactive';
-export type VendorType    = 'Pharmacy' | 'Supplier' | 'Distributor' | 'Manufacturer' | 'Service';
-export type ComplianceStatus = 'Fully Compliant with Clinical Standards' | 'Partially Compliant' | 'Non-Compliant' | 'Under Review';
+// Types are imported from @/Context/dashboard-context
 
-export interface VendorProduct {
-  id: string;
-  name: string;
-  unitPrice: number;
-  supplyCost: number;
-  shipping: number;
-  contractTerms: string;
-  complianceStatus: ComplianceStatus;
-  lastAudited: string;
-  sku: string;
-}
+// Re-export so downstream can import from one place
+export type VendorProduct = ContextVendorProduct;
+export type VendorsRole = 'super_admin' | 'admin' | 'user';
+
+
+export const VENDOR_TYPE_OPTIONS: VendorType[] = ['Pharmacy', 'Supplier', 'Distributor', 'Manufacturer', 'Service'];
+
+const AVATAR_COLORS = ['#c084fc', '#f9a8d4', '#86efac', '#93c5fd', '#fca5a5', '#d8b4fe', '#fda4af', '#4db6b6'];
 
 export interface Vendor {
   id: string;
@@ -52,7 +55,7 @@ export interface Vendor {
 
 export interface VendorPartnershipFormData {
   entityName: string;
-  entityType: string;
+  entityType: VendorType | '';
   contractDocuments: File[];
   net30PaymentTerms: boolean;
   automatedOCR: boolean;
@@ -153,44 +156,45 @@ const INITIAL_VENDORS: Vendor[] = [
 ];
 
 const ITEMS_PER_PAGE = 5;
-const TOTAL_RESULTS  = 2846;
+const TOTAL_RESULTS = 2846;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DESIGN TOKENS
 // ─────────────────────────────────────────────────────────────────────────────
 const C = {
-  teal:        '#4db6b6',
-  tealHover:   '#3da5a5',
-  tealLight:   'rgba(77,182,182,0.12)',
-  border:      '#e5e7eb',
+  teal: '#4db6b6',
+  tealHover: '#3da5a5',
+  tealLight: 'rgba(77,182,182,0.12)',
+  tealBorder: '#b3e8e8',
+  border: '#e5e7eb',
   borderLight: '#f3f4f6',
-  text:        '#111827',
-  textMid:     '#374151',
-  textSub:     '#6b7280',
-  textMuted:   '#9ca3af',
-  bg:          '#fff',
-  bgSoft:      '#f9fafb',
-  red:         '#dc2626',
-  redHover:    '#b91c1c',
-  redBg:       '#fef2f2',
-  redBorder:   '#fecaca',
-  green:       '#16a34a',
-  greenBg:     '#dcfce7',
-  margin:      '#16a34a',
+  text: '#111827',
+  textMid: '#374151',
+  textSub: '#6b7280',
+  textMuted: '#9ca3af',
+  bg: '#fff',
+  bgSoft: '#f9fafb',
+  red: '#dc2626',
+  redHover: '#b91c1c',
+  redBg: '#fef2f2',
+  redBorder: '#fecaca',
+  green: '#16a34a',
+  greenBg: '#dcfce7',
+  margin: '#16a34a',
 };
 
 const statusStyles: Record<VendorStatus, { bg: string; color: string }> = {
-  Active:   { bg: '#e6f7f2', color: '#0d9e6e' },
-  Pending:  { bg: '#fff7e6', color: '#d97706' },
-  Flagged:  { bg: '#fdecea', color: '#e04545' },
+  Active: { bg: '#e6f7f2', color: '#0d9e6e' },
+  Pending: { bg: '#fff7e6', color: '#d97706' },
+  Flagged: { bg: '#fdecea', color: '#e04545' },
   Inactive: { bg: '#f3f4f6', color: '#9ca3af' },
 };
 
 const complianceColors: Record<ComplianceStatus, { color: string; bg: string }> = {
   'Fully Compliant with Clinical Standards': { color: '#16a34a', bg: '#dcfce7' },
-  'Partially Compliant':                     { color: '#d97706', bg: '#fff7e6' },
-  'Non-Compliant':                           { color: '#dc2626', bg: '#fef2f2' },
-  'Under Review':                            { color: '#6b7280', bg: '#f3f4f6' },
+  'Partially Compliant': { color: '#d97706', bg: '#fff7e6' },
+  'Non-Compliant': { color: '#dc2626', bg: '#fef2f2' },
+  'Under Review': { color: '#6b7280', bg: '#f3f4f6' },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -209,9 +213,9 @@ const inputStyle: React.CSSProperties = {
   backgroundColor: C.bg, transition: 'border-color 0.15s',
 };
 
-const focusTeal  = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+const focusTeal = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
   (e.currentTarget.style.borderColor = C.teal);
-const blurGray   = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+const blurGray = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
   (e.currentTarget.style.borderColor = C.border);
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -247,9 +251,10 @@ function PaginationBtn({ children, onClick, disabled, active = false }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // ROW ACTION MENU (3-dot)
 // ─────────────────────────────────────────────────────────────────────────────
-function RowActionMenu({ vendorId, onViewDetails, onDelete, onClose }: {
+function RowActionMenu({ vendorId, onViewDetails, onViewFinancials, onDelete, onClose }: {
   vendorId: string;
   onViewDetails: (id: string) => void;
+  onViewFinancials: (id: string) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }) {
@@ -271,6 +276,11 @@ function RowActionMenu({ vendorId, onViewDetails, onDelete, onClose }: {
         onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.bgSoft)}
         onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
         <User size={14} color={C.textMid} /><span>View Details</span>
+      </button>
+      <button onClick={() => { onViewFinancials(vendorId); onClose(); }} style={menuItemBase}
+        onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.bgSoft)}
+        onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
+        <FolderOpen size={14} color={C.teal} /><span>View Financial Docs</span>
       </button>
       <div style={{ height: '1px', backgroundColor: C.borderLight }} />
       <button onClick={() => { onDelete(vendorId); onClose(); }} style={{ ...menuItemBase, color: C.red }}
@@ -302,15 +312,15 @@ export interface VendorPartnershipModalProps {
 
 export function VendorPartnershipModal({ mode, initialData, onClose, onSubmit }: VendorPartnershipModalProps) {
   const [form, setForm] = useState<VendorPartnershipFormData>({
-    entityName:        initialData?.entityName        ?? '',
-    entityType:        initialData?.entityType        ?? '',
+    entityName: initialData?.entityName ?? '',
+    entityType: initialData?.entityType ?? '',
     contractDocuments: initialData?.contractDocuments ?? [],
     net30PaymentTerms: initialData?.net30PaymentTerms ?? false,
-    automatedOCR:      initialData?.automatedOCR      ?? false,
+    automatedOCR: initialData?.automatedOCR ?? false,
   });
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const handleFiles  = (files: FileList | null) => {
+  const handleFiles = (files: FileList | null) => {
     if (!files) return;
     setForm(f => ({ ...f, contractDocuments: [...f.contractDocuments, ...Array.from(files)] }));
   };
@@ -334,17 +344,25 @@ export function VendorPartnershipModal({ mode, initialData, onClose, onSubmit }:
           </button>
         </div>
         <div style={{ display: 'flex', gap: '16px', marginBottom: '18px' }}>
-          {([
-            { label: 'ENTITY NAME', key: 'entityName' as const, placeholder: 'e.g. MedCore Ltd.' },
-            { label: 'ENTITY TYPE', key: 'entityType' as const, placeholder: 'e.g. Pharmacy' },
-          ] as const).map(({ label, key, placeholder }) => (
-            <div key={key} style={{ flex: 1 }}>
-              <label style={labelStyle}>{label}</label>
-              <input type="text" value={form[key]} placeholder={placeholder}
-                onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
-                style={inputStyle} onFocus={focusTeal} onBlur={blurGray} />
-            </div>
-          ))}
+          {/* Entity Name */}
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>ENTITY NAME</label>
+            <input type="text" value={form.entityName} placeholder="e.g. MedCore Ltd."
+              onChange={e => setForm(f => ({ ...f, entityName: e.target.value }))}
+              style={inputStyle} onFocus={focusTeal} onBlur={blurGray} />
+          </div>
+          {/* Entity Type — dropdown, not free text */}
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>ENTITY TYPE</label>
+            <select
+              value={form.entityType}
+              onChange={e => setForm(f => ({ ...f, entityType: e.target.value as VendorType | '' }))}
+              onFocus={focusTeal} onBlur={blurGray}
+              style={{ ...inputStyle, appearance: 'none', cursor: 'pointer' }}>
+              <option value="">Select type...</option>
+              {VENDOR_TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
         </div>
         <div style={{ marginBottom: '18px' }}>
           <label style={labelStyle}>CONTRACT DOCUMENTS</label>
@@ -362,8 +380,8 @@ export function VendorPartnershipModal({ mode, initialData, onClose, onSubmit }:
             }}
           >
             <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-              <path d="M6 24v4a2 2 0 002 2h20a2 2 0 002-2v-4" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round"/>
-              <path d="M12 14l6-6 6 6M18 8v16" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M6 24v4a2 2 0 002 2h20a2 2 0 002-2v-4" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" />
+              <path d="M12 14l6-6 6 6M18 8v16" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span style={{ fontSize: '13px', color: C.textMuted, textAlign: 'center' }}>Upload signed MSA, Price Lists, or COIs</span>
             {form.contractDocuments.length > 0 && (
@@ -386,7 +404,7 @@ export function VendorPartnershipModal({ mode, initialData, onClose, onSubmit }:
           <label style={{ ...labelStyle, display: 'block', marginBottom: '10px' }}>KEY CONTRACTUAL ITEMS</label>
           {([
             { key: 'net30PaymentTerms' as const, label: 'Net 30 Payment Terms' },
-            { key: 'automatedOCR'      as const, label: 'Automated OCR Invoice Processing' },
+            { key: 'automatedOCR' as const, label: 'Automated OCR Invoice Processing' },
           ] as const).map(({ key, label }) => (
             <label key={key} onClick={() => setForm(f => ({ ...f, [key]: !f[key] }))}
               style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '13.5px', color: C.textMid, marginBottom: '10px' }}>
@@ -396,7 +414,7 @@ export function VendorPartnershipModal({ mode, initialData, onClose, onSubmit }:
                 backgroundColor: form[key] ? C.teal : C.bg,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s',
               }}>
-                {form[key] && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                {form[key] && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
               </div>
               {label}
             </label>
@@ -426,13 +444,13 @@ export interface ProductModalProps {
 
 export function ProductModal({ mode, initial, onClose, onSubmit }: ProductModalProps) {
   const [form, setForm] = useState<VendorProductFormData>({
-    name:             initial?.name             ?? '',
-    unitPrice:        initial?.unitPrice   != null ? String(initial.unitPrice)   : '',
-    supplyCost:       initial?.supplyCost  != null ? String(initial.supplyCost)  : '',
-    shipping:         initial?.shipping    != null ? String(initial.shipping)    : '',
-    contractTerms:    initial?.contractTerms    ?? '',
+    name: initial?.name ?? '',
+    unitPrice: initial?.unitPrice != null ? String(initial.unitPrice) : '',
+    supplyCost: initial?.supplyCost != null ? String(initial.supplyCost) : '',
+    shipping: initial?.shipping != null ? String(initial.shipping) : '',
+    contractTerms: initial?.contractTerms ?? '',
     complianceStatus: initial?.complianceStatus ?? 'Fully Compliant with Clinical Standards',
-    lastAudited:      initial?.lastAudited      ?? '',
+    lastAudited: initial?.lastAudited ?? '',
   });
 
   const title = mode === 'add' ? 'Add Product' : 'Edit Pricing';
@@ -470,9 +488,9 @@ export function ProductModal({ mode, initial, onClose, onSubmit }: ProductModalP
           {/* Pricing row */}
           <div style={{ display: 'flex', gap: '12px' }}>
             {([
-              { key: 'unitPrice'  as const, label: 'UNIT PRICE',  placeholder: '$0.00' },
+              { key: 'unitPrice' as const, label: 'UNIT PRICE', placeholder: '$0.00' },
               { key: 'supplyCost' as const, label: 'SUPPLY COST', placeholder: '$0.00' },
-              { key: 'shipping'   as const, label: 'SHIPPING',    placeholder: '$0.00' },
+              { key: 'shipping' as const, label: 'SHIPPING', placeholder: '$0.00' },
             ] as const).map(({ key, label, placeholder }) => (
               <div key={key} style={{ flex: 1 }}>
                 <label style={labelStyle}>{label}</label>
@@ -601,19 +619,19 @@ interface ProductDetailPageProps {
 }
 
 function ProductDetailPage({ product: initialProduct, vendorName, onBack, onUpdate, onDelete }: ProductDetailPageProps) {
-  const [product, setProduct]           = useState<VendorProduct>(initialProduct);
-  const [showEditPricing, setShowEdit]  = useState(false);
+  const [product, setProduct] = useState<VendorProduct>(initialProduct);
+  const [showEditPricing, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDel] = useState(false);
 
   const handleEditSubmit = (data: VendorProductFormData) => {
     const updated: VendorProduct = {
       ...product,
-      unitPrice:        parseFloat(data.unitPrice)  || product.unitPrice,
-      supplyCost:       parseFloat(data.supplyCost) || product.supplyCost,
-      shipping:         parseFloat(data.shipping)   || product.shipping,
-      contractTerms:    data.contractTerms    || product.contractTerms,
+      unitPrice: parseFloat(data.unitPrice) || product.unitPrice,
+      supplyCost: parseFloat(data.supplyCost) || product.supplyCost,
+      shipping: parseFloat(data.shipping) || product.shipping,
+      contractTerms: data.contractTerms || product.contractTerms,
       complianceStatus: data.complianceStatus,
-      lastAudited:      data.lastAudited      || product.lastAudited,
+      lastAudited: data.lastAudited || product.lastAudited,
     };
     setProduct(updated);
     onUpdate(updated);
@@ -625,15 +643,15 @@ function ProductDetailPage({ product: initialProduct, vendorName, onBack, onUpda
     // onBack called by parent after delete
   };
 
-  const fmt    = (n: number) => `$${n.toFixed(2)}`;
+  const fmt = (n: number) => `$${n.toFixed(2)}`;
   const margin = product.unitPrice - product.supplyCost - product.shipping;
-  const cc     = complianceColors[product.complianceStatus];
+  const cc = complianceColors[product.complianceStatus];
 
   const statCards = [
-    { label: 'Unit Price',    value: fmt(product.unitPrice),  sub: 'Current Contract Rate',       valueColor: C.text   },
-    { label: 'Supply Cost',   value: fmt(product.supplyCost), sub: 'Internal Procurement Cost',   valueColor: C.text   },
-    { label: 'Shipping Fee',  value: fmt(product.shipping),   sub: 'Per Standard Delivery',        valueColor: C.text   },
-    { label: 'Margin',        value: fmt(margin),             sub: 'Gross Profit per Unit',        valueColor: margin >= 0 ? C.margin : C.red },
+    { label: 'Unit Price', value: fmt(product.unitPrice), sub: 'Current Contract Rate', valueColor: C.text },
+    { label: 'Supply Cost', value: fmt(product.supplyCost), sub: 'Internal Procurement Cost', valueColor: C.text },
+    { label: 'Shipping Fee', value: fmt(product.shipping), sub: 'Per Standard Delivery', valueColor: C.text },
+    { label: 'Margin', value: fmt(margin), sub: 'Gross Profit per Unit', valueColor: margin >= 0 ? C.margin : C.red },
   ];
 
   return (
@@ -812,12 +830,17 @@ interface VendorDetailPageProps {
   vendor: Vendor;
   onBack: () => void;
   onUpdate: (updated: Vendor) => void;
+  onNavigateToFinancials: (vendorId?: string) => void;
+  role?: VendorsRole;
 }
 
-function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDetailPageProps) {
-  const [vendor, setVendor]              = useState<Vendor>(initialVendor);
-  const [showEditVendor, setShowEdit]    = useState(false);
-  const [productModal, setProductModal]  = useState<{ open: boolean }>({ open: false });
+function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate, onNavigateToFinancials, role }: VendorDetailPageProps) {
+  const { pushAuditEvent, pushApproval } = useDashboard();
+  const actorLabel = role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin' : 'User';
+
+  const [vendor, setVendor] = useState<Vendor>(initialVendor);
+  const [showEditVendor, setShowEdit] = useState(false);
+  const [productModal, setProductModal] = useState<{ open: boolean }>({ open: false });
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -835,10 +858,50 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
         onUpdate={updatedProduct => {
           const updated = { ...vendor, products: vendor.products.map(p => p.id === updatedProduct.id ? updatedProduct : p) };
           pushUpdate(updated);
+          pushAuditEvent({
+            id: `audit-prod-edit-${updatedProduct.id}-${Date.now()}`,
+            category: 'Vendors',
+            title: 'Product Pricing Updated',
+            description: `${updatedProduct.name} pricing or terms updated by ${actorLabel}.`,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+            performedBy: actorLabel,
+          });
+          pushApproval({
+            title: `Update Product: ${updatedProduct.name}`,
+            requester: actorLabel,
+            date: new Date().toISOString().slice(0, 10),
+            description: `Pricing or terms modified for ${updatedProduct.name} at ${vendor.name}. Requires Super Admin review.`,
+            amount: `$${updatedProduct.unitPrice.toFixed(2)}`,
+            vendor: vendor.name,
+            invoiceRef: `prod-edit-${updatedProduct.id}-${Date.now()}`,
+            documentDate: new Date().toISOString().slice(0, 10),
+            totalAmount: `USD${updatedProduct.unitPrice.toFixed(2)}`,
+            clinicLocation: vendor.location || 'N/A',
+          });
         }}
         onDelete={productId => {
           const updated = { ...vendor, products: vendor.products.filter(p => p.id !== productId) };
           pushUpdate(updated);
+          pushAuditEvent({
+            id: `audit-prod-del-${productId}-${Date.now()}`,
+            category: 'Vendors',
+            title: 'Product Removed',
+            description: `${activeProduct.name} removed from ${vendor.name} catalog by ${actorLabel}.`,
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+            performedBy: actorLabel,
+          });
+          pushApproval({
+            title: `Product Removal: ${activeProduct.name}`,
+            requester: actorLabel,
+            date: new Date().toISOString().slice(0, 10),
+            description: `Product ${activeProduct.name} removed from ${vendor.name} contracted catalog. Requires Super Admin sign-off.`,
+            amount: 'N/A',
+            vendor: vendor.name,
+            invoiceRef: `prod-del-${productId}-${Date.now()}`,
+            documentDate: new Date().toISOString().slice(0, 10),
+            totalAmount: 'N/A',
+            clinicLocation: vendor.location || 'N/A',
+          });
           setActiveProductId(null);
         }}
       />
@@ -848,35 +911,98 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
   const handleEditVendor = (data: VendorPartnershipFormData) => {
     pushUpdate({
       ...vendor,
-      name:         data.entityName  || vendor.name,
-      type:         (data.entityType as VendorType) || vendor.type,
+      name: data.entityName || vendor.name,
+      type: (data.entityType as VendorType) || vendor.type,
       paymentTerms: data.net30PaymentTerms ? 'Net 30' : vendor.paymentTerms,
-      ocrEnabled:   data.automatedOCR,
+      ocrEnabled: data.automatedOCR,
+    });
+    pushAuditEvent({
+      id: `audit-vendor-edit-${vendor.id}-${Date.now()}`,
+      category: 'Vendors',
+      title: 'Vendor Settings Updated',
+      description: `Partnership details modified for ${vendor.name} by ${actorLabel}.`,
+      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      performedBy: actorLabel,
+    });
+    pushApproval({
+      title: `Vendor Update: ${data.entityName || vendor.name}`,
+      requester: actorLabel,
+      date: new Date().toISOString().slice(0, 10),
+      description: `Partnership details modified for ${data.entityName || vendor.name}. Requires Super Admin review.`,
+      amount: 'N/A',
+      vendor: data.entityName || vendor.name,
+      invoiceRef: `vendor-edit-${vendor.id}-${Date.now()}`,
+      documentDate: new Date().toISOString().slice(0, 10),
+      totalAmount: 'N/A',
+      clinicLocation: vendor.location || 'N/A',
     });
     setShowEdit(false);
   };
 
   const handleAddProduct = (data: VendorProductFormData) => {
     const newProduct: VendorProduct = {
-      id:               String(Date.now()),
-      name:             data.name,
-      unitPrice:        parseFloat(data.unitPrice)  || 0,
-      supplyCost:       parseFloat(data.supplyCost) || 0,
-      shipping:         parseFloat(data.shipping)   || 0,
-      contractTerms:    data.contractTerms,
+      id: String(Date.now()),
+      name: data.name,
+      unitPrice: parseFloat(data.unitPrice) || 0,
+      supplyCost: parseFloat(data.supplyCost) || 0,
+      shipping: parseFloat(data.shipping) || 0,
+      contractTerms: data.contractTerms,
       complianceStatus: data.complianceStatus,
-      lastAudited:      data.lastAudited,
-      sku:              `P${vendor.products.length + 1}`,
+      lastAudited: data.lastAudited,
+      sku: `P${vendor.products.length + 1}`,
     };
     const updated = { ...vendor, products: [...vendor.products, newProduct] };
     pushUpdate(updated);
+    pushAuditEvent({
+      id: `audit-prod-add-${newProduct.id}`,
+      category: 'Vendors',
+      title: 'Product Added',
+      description: `${newProduct.name} added to ${vendor.name} catalog by ${actorLabel}.`,
+      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      performedBy: actorLabel,
+    });
+    pushApproval({
+      title: `New Product: ${newProduct.name}`,
+      requester: actorLabel,
+      date: new Date().toISOString().slice(0, 10),
+      description: `New contracted product ${newProduct.name} added to ${vendor.name}. Super Admin sign-off required.`,
+      amount: `$${newProduct.unitPrice.toFixed(2)}`,
+      vendor: vendor.name,
+      invoiceRef: `prod-add-${newProduct.id}`,
+      documentDate: new Date().toISOString().slice(0, 10),
+      totalAmount: `USD${newProduct.unitPrice.toFixed(2)}`,
+      clinicLocation: vendor.location || 'N/A',
+    });
     setProductModal({ open: false });
     // Navigate to the newly created product's detail page
     setActiveProductId(newProduct.id);
   };
 
   const handleDeleteProductFromTable = (productId: string) => {
+    const prod = vendor.products.find(p => p.id === productId);
     pushUpdate({ ...vendor, products: vendor.products.filter(p => p.id !== productId) });
+    if (prod) {
+      pushAuditEvent({
+        id: `audit-prod-del-${prod.id}-${Date.now()}`,
+        category: 'Vendors',
+        title: 'Product Removed',
+        description: `${prod.name} removed from ${vendor.name} catalog by ${actorLabel}.`,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        performedBy: actorLabel,
+      });
+      pushApproval({
+        title: `Product Removal: ${prod.name}`,
+        requester: actorLabel,
+        date: new Date().toISOString().slice(0, 10),
+        description: `Product ${prod.name} removed from ${vendor.name} contracted catalog. Requires Super Admin sign-off.`,
+        amount: 'N/A',
+        vendor: vendor.name,
+        invoiceRef: `prod-del-${prod.id}-${Date.now()}`,
+        documentDate: new Date().toISOString().slice(0, 10),
+        totalAmount: 'N/A',
+        clinicLocation: vendor.location || 'N/A',
+      });
+    }
   };
 
   const fmt = (n: number) => `$${n.toFixed(2)}`;
@@ -899,18 +1025,18 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
         />
       )}
       {confirmDeleteId && (() => {
-            const prod = vendor.products.find(p => p.id === confirmDeleteId);
-            return prod ? (
-                <ConfirmDeleteModal
-                productName={prod.name}
-                onCancel={() => setConfirmDeleteId(null)}
-                onConfirm={() => {
-                    handleDeleteProductFromTable(confirmDeleteId);
-                    setConfirmDeleteId(null);
-                }}
-                />
-            ) : null;
-            })()}
+        const prod = vendor.products.find(p => p.id === confirmDeleteId);
+        return prod ? (
+          <ConfirmDeleteModal
+            productName={prod.name}
+            onCancel={() => setConfirmDeleteId(null)}
+            onConfirm={() => {
+              handleDeleteProductFromTable(confirmDeleteId);
+              setConfirmDeleteId(null);
+            }}
+          />
+        ) : null;
+      })()}
 
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         {/* Page Header */}
@@ -925,27 +1051,42 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
             <ArrowLeft size={15} /> Back
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-            <div>
+          <div className="vendor-detail-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '20px' }}>
+            <div className="vendor-detail-info">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
                 <h1 style={{ fontSize: '22px', fontWeight: 700, color: C.text, margin: 0 }}>{vendor.name}</h1>
                 <StatusBadge status={vendor.status} />
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px 20px', flexWrap: 'wrap' }}>
                 {[
-                  { icon: <MapPin   size={13} color={C.textMuted} />, text: vendor.location },
-                  { icon: <Mail     size={13} color={C.textMuted} />, text: vendor.contact  },
-                  { icon: <Phone    size={13} color={C.textMuted} />, text: vendor.phone    },
-                  { icon: <Calendar size={13} color={C.textMuted} />, text: `Contract Ends: ${vendor.contractEnd}` },
+                  { icon: <MapPin size={13} color={C.textMuted} />, text: vendor.location, label: 'Location' },
+                  { icon: <Mail size={13} color={C.textMuted} />, text: vendor.contact, label: 'Contact' },
+                  { icon: <Phone size={13} color={C.textMuted} />, text: vendor.phone, label: 'Phone' },
+                  { icon: <Calendar size={13} color={C.textMuted} />, text: vendor.contractEnd !== '—' && vendor.contractEnd ? `Contract Ends: ${vendor.contractEnd}` : '', label: 'Contract' },
                 ].map((item, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                     {item.icon}
-                    <span style={{ fontSize: '13px', color: C.textSub }}>{item.text}</span>
+                    <span style={{ fontSize: '13px', color: item.text ? C.textSub : C.textMuted, fontStyle: item.text ? 'normal' : 'italic' }}>
+                      {item.text || `Pending ${item.label} extraction...`}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+            <div className="vendor-detail-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              {/* View Documents — navigates to Financial Docs filtered by this vendor */}
+              <button
+                onClick={() => onNavigateToFinancials(vendor.id)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '7px', padding: '10px 18px', borderRadius: '8px',
+                  border: `1px solid ${C.tealBorder}`, backgroundColor: C.tealLight,
+                  fontSize: '13.5px', fontWeight: 500, color: C.teal, cursor: 'pointer', whiteSpace: 'nowrap',
+                }}
+                onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#d0f0f0')}
+                onMouseLeave={e => (e.currentTarget.style.backgroundColor = C.tealLight)}
+              >
+                <FolderOpen size={14} /> View Documents
+              </button>
               <button onClick={() => setShowEdit(true)} style={{
                 display: 'flex', alignItems: 'center', gap: '7px', padding: '10px 20px', borderRadius: '8px',
                 border: `1px solid ${C.border}`, backgroundColor: C.bg, fontSize: '13.5px', fontWeight: 500, color: C.textMid, cursor: 'pointer', whiteSpace: 'nowrap',
@@ -1040,7 +1181,7 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: C.text, margin: '0 0 16px' }}>Contract Summary</h3>
             {[
               { label: 'Active Contracts', value: <span style={{ fontSize: '14px', fontWeight: 600, color: C.text }}>{vendor.activeContracts}</span> },
-              { label: 'Payment Terms',    value: <span style={{ fontSize: '14px', fontWeight: 600, color: C.text }}>{vendor.paymentTerms}</span> },
+              { label: 'Payment Terms', value: <span style={{ fontSize: '14px', fontWeight: 600, color: C.text }}>{vendor.paymentTerms}</span> },
               {
                 label: 'OCR Enabled',
                 value: (
@@ -1059,11 +1200,15 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
         </div>
       </div>
       <style>{`
+        @media (max-width: 850px) {
+          .vendor-detail-header { flex-direction: column !important; align-items: stretch !important; }
+          .vendor-detail-actions { flex-wrap: wrap !important; justify-content: flex-start !important; margin-top: 4px; }
+        }
         @media (max-width: 768px) {
           .vendor-detail-grid { grid-template-columns: 1fr !important; }
         }
       `}</style>
-      
+
     </>
   );
 }
@@ -1071,17 +1216,72 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate }: VendorDet
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN VENDORS VIEW
 // ─────────────────────────────────────────────────────────────────────────────
-interface VendorsViewProps { role: VendorsRole; }
+interface VendorsViewProps {
+  role: VendorsRole;
+  vendorUpdates?: SharedVendorUpdate[];
+  onVendorUpdateApplied?: (vendorId: string) => void;
+}
 
-export default function VendorsView({ role: _role }: VendorsViewProps) {
-  const [vendors, setVendors]             = useState<Vendor[]>(INITIAL_VENDORS);
-  const [search, setSearch]               = useState('');
+export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateApplied }: VendorsViewProps) {
+  const { setVendors: setContextVendors, vendors: contextVendors, setNavigateTo, pushAuditEvent, pushApproval } = useDashboard();
+  const handleNavigateToFinancials = (vendorId?: string) => setNavigateTo({ page: 'financial', vendorId });
+  const actorLabel = role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin' : 'User';
+
+
+  // ── Seed INITIAL_VENDORS into context on first mount ──
+  // This ensures ReconciliationView always sees vendors even on fresh load.
+  useEffect(() => {
+    if (contextVendors.length === 0) {
+      setContextVendors(INITIAL_VENDORS as ContextVendor[]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Derive local vendor list from context (single source of truth) ──
+  const vendors: Vendor[] = contextVendors.length > 0
+    ? (contextVendors as Vendor[])
+    : INITIAL_VENDORS;
+
+  const setVendors = (updater: Vendor[] | ((prev: Vendor[]) => Vendor[])) => {
+    setContextVendors(prev => {
+      const resolved = typeof updater === 'function'
+        ? updater(prev as Vendor[])
+        : updater;
+      return resolved as ContextVendor[];
+    });
+  };
+
+  const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [currentPage, setPage]            = useState(1);
-  const [showAddModal, setShowAddModal]   = useState(false);
-  const [openMenuId, setOpenMenuId]       = useState<string | null>(null);
-  const [detailVendorId, setDetailId]     = useState<string | null>(null);
+  const [currentPage, setPage] = useState(1);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [detailVendorId, setDetailId] = useState<string | null>(null);
 
+  // ── Apply OCR vendor updates ──
+  useEffect(() => {
+    if (vendorUpdates.length === 0) return;
+    vendorUpdates.forEach(update => {
+      setVendors(prev => prev.map(v =>
+        v.id === update.vendorId
+          ? {
+            ...v,
+            lastInvoice: update.lastInvoice,
+            priceVariance: update.priceVariance,
+            confidence: update.confidence,
+            status: update.status as VendorStatus,
+            // Apply extracted info if present
+            ...(update.location && { location: update.location }),
+            ...(update.contact && { contact: update.contact }),
+            ...(update.phone && { phone: update.phone }),
+            ...(update.contractEnd && { contractEnd: update.contractEnd }),
+          }
+          : v
+      ));
+      onVendorUpdateApplied?.(update.vendorId);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vendorUpdates]);
   const detailVendor = detailVendorId ? vendors.find(v => v.id === detailVendorId) ?? null : null;
 
   if (detailVendor) {
@@ -1090,6 +1290,8 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
         vendor={detailVendor}
         onBack={() => setDetailId(null)}
         onUpdate={updated => setVendors(prev => prev.map(v => v.id === updated.id ? updated : v))}
+        onNavigateToFinancials={handleNavigateToFinancials}
+        role={role}
       />
     );
   }
@@ -1098,32 +1300,89 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
     if (!search) return true;
     const q = search.toLowerCase();
     return v.name.toLowerCase().includes(q) || v.type.toLowerCase().includes(q) ||
-           v.location.toLowerCase().includes(q) || v.status.toLowerCase().includes(q);
+      v.location.toLowerCase().includes(q) || v.status.toLowerCase().includes(q);
   });
 
-  const totalPages  = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-  const safePage    = Math.min(currentPage, totalPages);
-  const paginated   = filtered.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginated = filtered.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
   const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1)
     .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1);
 
   const handleAddVendor = (data: VendorPartnershipFormData) => {
+    if (!data.entityName.trim()) return;  // basic validation
     const nv: Vendor = {
-      id: String(Date.now()), name: data.entityName || 'New Vendor',
+      id: crypto.randomUUID(),
+      name: data.entityName.trim(),
       vendorCode: `V-${String(vendors.length + 1).padStart(3, '0')}`,
       type: (data.entityType as VendorType) || 'Supplier',
       contact: '', phone: '', location: '', status: 'Pending',
-      contractEnd: '—', lastInvoice: '—', priceVariance: '—', confidence: 0,
-      initials: (data.entityName || 'NV').slice(0, 2).toUpperCase(),
-      avatarColor: C.teal, activeContracts: 0,
+      contractEnd: '—',
+      lastInvoice: '',        // empty → shows Pending label
+      priceVariance: '',      // empty → shows Pending label
+      confidence: 0,          // 0     → shows Pending label
+      initials: data.entityName.trim().slice(0, 2).toUpperCase(),
+      avatarColor: AVATAR_COLORS[vendors.length % AVATAR_COLORS.length],
+      activeContracts: 0,
       paymentTerms: data.net30PaymentTerms ? 'Net 30' : '—',
-      ocrEnabled: data.automatedOCR, products: [],
+      ocrEnabled: data.automatedOCR,
+      products: [],
+      // Note: data.contractDocuments are ready for upload to backend
+      // TODO: upload to /api/vendors/{id}/contracts when backend is ready
     };
     setVendors(prev => [nv, ...prev]);
     setShowAddModal(false);
+    // Push audit event
+    pushAuditEvent({
+      id: `audit-vendor-add-${nv.id}`,
+      category: 'Vendors',
+      title: 'Vendor Added',
+      description: `${nv.name} (${nv.vendorCode}) added as a new ${nv.type} partner by ${actorLabel}.`,
+      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      performedBy: actorLabel,
+    });
+    // Queue for Super Admin approval
+    pushApproval({
+      title: `New Vendor: ${nv.name}`,
+      requester: actorLabel,
+      date: new Date().toISOString().slice(0, 10),
+      description: `New ${nv.type} partnership with ${nv.name} (${nv.vendorCode}) requires Super Admin sign-off.`,
+      amount: 'N/A',
+      vendor: nv.name,
+      invoiceRef: `vendor-add-${nv.id}`,
+      documentDate: new Date().toISOString().slice(0, 10),
+      totalAmount: 'N/A',
+      clinicLocation: nv.location || 'TBD',
+    });
   };
 
-  const handleDelete = (id: string) => setVendors(prev => prev.filter(v => v.id !== id));
+  const handleDelete = (id: string) => {
+    const v = vendors.find(v => v.id === id);
+    setVendors(prev => prev.filter(v => v.id !== id));
+    if (v) {
+      pushAuditEvent({
+        id: `audit-vendor-del-${id}-${Date.now()}`,
+        category: 'Vendors',
+        title: 'Vendor Removed',
+        description: `${v.name} (${v.vendorCode}) removed from the system by ${actorLabel}.`,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        performedBy: actorLabel,
+      });
+      // Queue for Super Admin approval
+      pushApproval({
+        title: `Vendor Removal: ${v.name}`,
+        requester: actorLabel,
+        date: new Date().toISOString().slice(0, 10),
+        description: `${v.type} vendor ${v.name} (${v.vendorCode}) was removed and requires Super Admin review.`,
+        amount: 'N/A',
+        vendor: v.name,
+        invoiceRef: `vendor-del-${id}-${Date.now()}`,
+        documentDate: new Date().toISOString().slice(0, 10),
+        totalAmount: 'N/A',
+        clinicLocation: v.location || 'N/A',
+      });
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -1175,14 +1434,14 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
       {/* Table */}
       <div style={{ backgroundColor: C.bg, border: `1px solid ${C.border}`, borderRadius: '12px', overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '720px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '820px' }}>
             <thead>
               <tr style={{ borderBottom: `1px solid ${C.borderLight}` }}>
                 {[
-                  { label: 'Vendor Name',    w: '24%' }, { label: 'Type',           w: '12%' },
-                  { label: 'Status',         w: '12%' }, { label: 'Contract End',   w: '15%' },
-                  { label: 'Last Invoice',   w: '14%' }, { label: 'Price Variance', w: '15%' },
-                  { label: 'Actions',        w: '8%'  },
+                  { label: 'Vendor Name', w: '22%' }, { label: 'Type', w: '10%' },
+                  { label: 'Status', w: '10%' }, { label: 'Contract End', w: '13%' },
+                  { label: 'Last Invoice', w: '12%' }, { label: 'Price Variance', w: '13%' },
+                  { label: 'Confidence', w: '12%' }, { label: 'Actions', w: '8%' },
                 ].map((h, i) => (
                   <th key={i} style={{ padding: '13px 20px', textAlign: 'left', fontSize: '13px', fontWeight: 500, color: C.textMuted, whiteSpace: 'nowrap', width: h.w }}>{h.label}</th>
                 ))}
@@ -1205,9 +1464,36 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: '13.5px', color: C.textSub }}>{vendor.type}</td>
                   <td style={{ padding: '14px 20px' }}><StatusBadge status={vendor.status} /></td>
-                  <td style={{ padding: '14px 20px', fontSize: '13.5px', color: C.textMid, whiteSpace: 'nowrap' }}>{vendor.contractEnd}</td>
-                  <td style={{ padding: '14px 20px', fontSize: '13.5px', color: C.textMid }}>{vendor.lastInvoice}</td>
-                  <td style={{ padding: '14px 20px', fontSize: '13.5px', fontWeight: 600, color: C.text }}>{vendor.priceVariance}</td>
+                  <td style={{ padding: '14px 20px', fontSize: '13.5px', color: C.textMid, whiteSpace: 'nowrap' }}>
+                    {vendor.contractEnd && vendor.contractEnd !== '—'
+                      ? vendor.contractEnd
+                      : <><span style={{ color: C.textMuted }}>—</span><span style={{ marginLeft: '6px', fontSize: '11px', color: C.textMuted, fontWeight: 500 }}>Pending</span></>}
+                  </td>
+                  {/* Last Invoice — show Pending label when empty */}
+                  <td style={{ padding: '14px 20px', fontSize: '13.5px', color: C.textMid }}>
+                    {vendor.lastInvoice
+                      ? vendor.lastInvoice
+                      : <><span style={{ color: C.textMuted }}>—</span><span style={{ marginLeft: '6px', fontSize: '11px', color: C.textMuted, fontWeight: 500 }}>Pending</span></>}
+                  </td>
+                  {/* Price Variance — show Pending label when empty */}
+                  <td style={{ padding: '14px 20px', fontSize: '13.5px', fontWeight: 600, color: C.text }}>
+                    {vendor.priceVariance
+                      ? vendor.priceVariance
+                      : <><span style={{ color: C.textMuted }}>—</span><span style={{ marginLeft: '6px', fontSize: '11px', color: C.textMuted, fontWeight: 500 }}>Pending</span></>}
+                  </td>
+                  {/* Confidence — rendered as progress bar, show Pending when 0 */}
+                  <td style={{ padding: '14px 20px' }}>
+                    {vendor.confidence > 0 ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ width: '80px', height: '6px', borderRadius: '99px', backgroundColor: C.borderLight, overflow: 'hidden', flexShrink: 0 }}>
+                          <div style={{ width: `${vendor.confidence}%`, height: '100%', borderRadius: '99px', backgroundColor: vendor.confidence >= 80 ? '#0d9e6e' : vendor.confidence >= 60 ? '#d97706' : '#e04545', transition: 'width 0.3s' }} />
+                        </div>
+                        <span style={{ fontSize: '12.5px', color: C.textMid, fontWeight: 500 }}>{vendor.confidence}%</span>
+                      </div>
+                    ) : (
+                      <><span style={{ color: C.textMuted }}>—</span><span style={{ marginLeft: '6px', fontSize: '11px', color: C.textMuted, fontWeight: 500 }}>Pending</span></>
+                    )}
+                  </td>
                   <td style={{ padding: '14px 20px', position: 'relative' }}>
                     <button onClick={() => setOpenMenuId(openMenuId === vendor.id ? null : vendor.id)} style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1224,6 +1510,7 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
                       <RowActionMenu
                         vendorId={vendor.id}
                         onViewDetails={id => { setDetailId(id); setOpenMenuId(null); }}
+                        onViewFinancials={id => { handleNavigateToFinancials(id); setOpenMenuId(null); }}
                         onDelete={id => { handleDelete(id); setOpenMenuId(null); }}
                         onClose={() => setOpenMenuId(null)}
                       />
@@ -1254,7 +1541,7 @@ export default function VendorsView({ role: _role }: VendorsViewProps) {
             </PaginationBtn>
             {pageNumbers.map((page, i) => {
               const prev = pageNumbers[i - 1];
-              const gap  = prev !== undefined && page - prev > 1;
+              const gap = prev !== undefined && page - prev > 1;
               return (
                 <span key={page} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   {gap && <span style={{ fontSize: '13px', color: C.textMuted, padding: '0 4px' }}>…</span>}

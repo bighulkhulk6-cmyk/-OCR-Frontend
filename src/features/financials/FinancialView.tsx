@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { DollarSign, TrendingUp, AlertTriangle, X, Check, Info } from 'lucide-react';
+import { useDashboard, ExpenseEntry, ExpenseCategory } from '@/Context/dashboard-context';
 
 // ─── Role type ────────────────────────────────────────────────────────────────
 
@@ -24,21 +25,35 @@ interface Transaction {
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
-const ALL_TRANSACTIONS: Transaction[] = [
-    { id: '1', title: 'Medical Supplies Q4',    date: 'Nov 12, 2023', amount: '$4,200', status: 'Approved',       category: 'Supplies',   submitter: 'John Doe'  },
-    { id: '2', title: 'Pharmacy Partner Invoice',date: 'Nov 10, 2023', amount: '$8,750', status: 'Pending Review', category: 'Pharmacy',   submitter: 'Jane Smith' },
-    { id: '3', title: 'Equipment Maintenance',  date: 'Nov 08, 2023', amount: '$2,300', status: 'Rejected',       category: 'Equipment',  submitter: 'Mike D.'   },
-    { id: '4', title: 'IT Infrastructure',      date: 'Nov 06, 2023', amount: '$5,400', status: 'Approved',       category: 'Services',   submitter: 'Aisha R.'  },
-    { id: '5', title: 'Utility Bills Oct',      date: 'Nov 04, 2023', amount: '$1,100', status: 'Approved',       category: 'Utilities',  submitter: 'Tom K.'    },
-    { id: '6', title: 'Vaccine Procurement',    date: 'Nov 02, 2023', amount: '$3,600', status: 'Pending Review', category: 'Pharmacy',   submitter: 'Dr. Chen'  },
+const STATIC_TRANSACTIONS: Transaction[] = [
+    { id: '1', title: 'Medical Supplies Q4', date: 'Nov 12, 2023', amount: '$4,200', status: 'Approved', category: 'Supplies', submitter: 'John Doe' },
+    { id: '2', title: 'Pharmacy Partner Invoice', date: 'Nov 10, 2023', amount: '$8,750', status: 'Pending Review', category: 'Pharmacy', submitter: 'Jane Smith' },
+    { id: '3', title: 'Equipment Maintenance', date: 'Nov 08, 2023', amount: '$2,300', status: 'Rejected', category: 'Equipment', submitter: 'Mike D.' },
+    { id: '4', title: 'IT Infrastructure', date: 'Nov 06, 2023', amount: '$5,400', status: 'Approved', category: 'Services', submitter: 'Aisha R.' },
+    { id: '5', title: 'Utility Bills Oct', date: 'Nov 04, 2023', amount: '$1,100', status: 'Approved', category: 'Utilities', submitter: 'Tom K.' },
+    { id: '6', title: 'Vaccine Procurement', date: 'Nov 02, 2023', amount: '$3,600', status: 'Pending Review', category: 'Pharmacy', submitter: 'Dr. Chen' },
 ];
+
+// ─── Helpers: map from context expense → Transaction row ─────────────────────
+
+function expenseToTransaction(e: ExpenseEntry): Transaction {
+    return {
+        id: e.id,
+        title: e.title,
+        date: e.date,
+        amount: e.amount,
+        status: e.status as TransactionStatus,
+        category: e.category as TransactionCategory,
+        submitter: e.submitter,
+    };
+}
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
 const statusStyles: Record<TransactionStatus, { bg: string; color: string; border: string }> = {
-    'Approved':      { bg: '#e6f7f2', color: '#0d9e6e', border: '#b3ead8' },
-    'Rejected':      { bg: '#fdecea', color: '#e04545', border: '#f5b8b8' },
-    'Pending Review':{ bg: '#fef9ec', color: '#d4920a', border: '#f5dfaa' },
+    'Approved': { bg: '#e6f7f2', color: '#0d9e6e', border: '#b3ead8' },
+    'Rejected': { bg: '#fdecea', color: '#e04545', border: '#f5b8b8' },
+    'Pending Review': { bg: '#fef9ec', color: '#d4920a', border: '#f5dfaa' },
 };
 
 function StatusBadge({ status }: { status: TransactionStatus }) {
@@ -58,10 +73,10 @@ function StatusBadge({ status }: { status: TransactionStatus }) {
 // ─── Category Pill ────────────────────────────────────────────────────────────
 
 const categoryColors: Record<TransactionCategory, string> = {
-    Supplies:  '#4db6b6',
-    Pharmacy:  '#7c6ef5',
+    Supplies: '#4db6b6',
+    Pharmacy: '#7c6ef5',
     Equipment: '#f59e0b',
-    Services:  '#3b82f6',
+    Services: '#3b82f6',
     Utilities: '#6b7280',
 };
 
@@ -80,20 +95,36 @@ function CategoryPill({ category }: { category: TransactionCategory }) {
 }
 
 // ─── Log New Expense Modal ────────────────────────────────────────────────────
-// Pixel-perfect match to the reference design image.
 
-function LogExpenseModal({ onClose }: { onClose: () => void }) {
+interface LogExpenseModalProps {
+    onClose: () => void;
+    onSubmit: (data: {
+        transactionDate: string;
+        vendorName: string;
+        amount: string;
+        category: string;
+        location: string;
+    }) => void;
+}
+
+function LogExpenseModal({ onClose, onSubmit }: LogExpenseModalProps) {
     const [form, setForm] = useState({
         transactionDate: '',
         vendorName: '',
         amount: '0.00',
-        category: '',
+        category: 'Supplies',
         location: '',
     });
 
     const set = (key: keyof typeof form) =>
-        (e: React.ChangeEvent<HTMLInputElement>) =>
+        (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
             setForm((f) => ({ ...f, [key]: e.target.value }));
+
+    const handleSubmit = () => {
+        if (!form.vendorName.trim() || !form.transactionDate || form.amount === '0.00' || !form.amount) return;
+        onSubmit(form);
+        onClose();
+    };
 
     // Shared input style matching the design
     const fieldInput: React.CSSProperties = {
@@ -120,13 +151,13 @@ function LogExpenseModal({ onClose }: { onClose: () => void }) {
         marginBottom: '7px',
     };
 
-    const focusIn  = (e: React.FocusEvent<HTMLInputElement>) => {
+    const focusIn = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
         e.currentTarget.style.borderColor = '#4db6b6';
-        e.currentTarget.style.boxShadow   = '0 0 0 3px rgba(77,182,182,0.12)';
+        e.currentTarget.style.boxShadow = '0 0 0 3px rgba(77,182,182,0.12)';
     };
-    const focusOut = (e: React.FocusEvent<HTMLInputElement>) => {
+    const focusOut = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
         e.currentTarget.style.borderColor = '#e2e8f0';
-        e.currentTarget.style.boxShadow   = 'none';
+        e.currentTarget.style.boxShadow = 'none';
     };
 
     return (
@@ -235,14 +266,19 @@ function LogExpenseModal({ onClose }: { onClose: () => void }) {
                         </div>
                         <div>
                             <label style={fieldLabel}>Category</label>
-                            <input
-                                type="text"
+                            <select
                                 value={form.category}
                                 onChange={set('category')}
-                                style={fieldInput}
+                                style={{ ...fieldInput, appearance: 'none' }}
                                 onFocus={focusIn}
                                 onBlur={focusOut}
-                            />
+                            >
+                                <option value="Supplies">Supplies</option>
+                                <option value="Pharmacy">Pharmacy</option>
+                                <option value="Equipment">Equipment</option>
+                                <option value="Services">Services</option>
+                                <option value="Utilities">Utilities</option>
+                            </select>
                         </div>
                     </div>
 
@@ -251,6 +287,7 @@ function LogExpenseModal({ onClose }: { onClose: () => void }) {
                         <label style={fieldLabel}>Location</label>
                         <input
                             type="text"
+                            placeholder="e.g. Downtown Clinic"
                             value={form.location}
                             onChange={set('location')}
                             style={fieldInput}
@@ -311,7 +348,7 @@ function LogExpenseModal({ onClose }: { onClose: () => void }) {
                             Cancel
                         </button>
                         <button
-                            onClick={onClose}
+                            onClick={handleSubmit}
                             style={{
                                 padding: '10px 24px',
                                 borderRadius: '8px',
@@ -347,21 +384,120 @@ function LogExpenseModal({ onClose }: { onClose: () => void }) {
     );
 }
 
+// ─── Submission success toast ─────────────────────────────────────────────────
+
+function SuccessToast({ onDone }: { onDone: () => void }) {
+    useState(() => { setTimeout(onDone, 3000); });
+    return (
+        <div style={{
+            position: 'fixed', bottom: '28px', right: '28px', zIndex: 200,
+            display: 'flex', alignItems: 'center', gap: '10px',
+            padding: '12px 18px', borderRadius: '10px',
+            backgroundColor: '#e6f7f2', border: '1px solid #b3ead8',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.10)',
+            fontSize: '13.5px', fontWeight: 500, color: '#0d9e6e',
+            animation: 'slideInRight 0.25s ease',
+        }}>
+            <Check size={16} color="#0d9e6e" />
+            Expense submitted — pending approval
+            <style>{`
+                @keyframes slideInRight {
+                    from { opacity: 0; transform: translateX(20px); }
+                    to   { opacity: 1; transform: translateX(0); }
+                }
+            `}</style>
+        </div>
+    );
+}
+
+// ─── Utility: format a date string into "MMM DD, YYYY" ───────────────────────
+
+function formatDate(iso: string): string {
+    if (!iso) return '';
+    const d = new Date(iso + 'T00:00:00');
+    return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+}
+
+function formatAmount(raw: string): string {
+    const num = parseFloat(raw);
+    if (isNaN(num)) return '$0.00';
+    return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 // ─── Main exported view ───────────────────────────────────────────────────────
 
 interface FinancialViewProps {
     role: FinancialRole;
 }
 
-export default function FinancialView({ role: _role }: FinancialViewProps) {
+export default function FinancialView({ role }: FinancialViewProps) {
+    // Derive a human-readable actor label from the role prop
+    const actorLabel = role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin' : 'User';
     const [showModal, setShowModal] = useState(false);
+    const [showToast, setShowToast] = useState(false);
+    const { expenses, addExpense, pushApproval } = useDashboard();
 
-    const transactions = ALL_TRANSACTIONS;
+    // Merge live context expenses (newest first) with static mock data
+    const contextRows = expenses.map(expenseToTransaction);
+    const transactions: Transaction[] = [...contextRows, ...STATIC_TRANSACTIONS];
+
+    const handleSubmit = (data: {
+        transactionDate: string;
+        vendorName: string;
+        amount: string;
+        category: string;
+        location: string;
+    }) => {
+        const id = `exp-${Date.now()}`;
+        const displayDate = formatDate(data.transactionDate);
+        const displayAmount = formatAmount(data.amount);
+        const category = data.category as ExpenseCategory;
+
+        // 1️⃣  Add to shared expense state (updates the transaction table)
+        const entry: ExpenseEntry = {
+            id,
+            title: data.vendorName,
+            date: displayDate,
+            amount: displayAmount,
+            category,
+            location: data.location,
+            submitter: actorLabel,
+            status: 'Pending Review',
+        };
+        addExpense(entry);   // also pushes an audit event internally
+
+        // 2️⃣  Push to Approvals queue
+        pushApproval({
+            title: `Expense: ${data.vendorName}`,
+            requester: actorLabel,
+            date: data.transactionDate,
+            description: `"Expense of ${displayAmount} for ${category} at ${data.location || 'N/A'}."`,
+            amount: displayAmount,
+            vendor: data.vendorName,
+            invoiceRef: id,
+            documentDate: data.transactionDate,
+            totalAmount: `USD${displayAmount.replace('$', '')}`,
+            clinicLocation: data.location || 'N/A',
+        });
+
+        setShowToast(true);
+    };
+
+    // KPI counts from live data
+    const pendingCount = transactions.filter(t => t.status === 'Pending Review').length;
+    const approvedCount = transactions.filter(t => t.status === 'Approved').length;
+    const rejectedCount = transactions.filter(t => t.status === 'Rejected').length;
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
 
-            {showModal && <LogExpenseModal onClose={() => setShowModal(false)} />}
+            {showModal && (
+                <LogExpenseModal
+                    onClose={() => setShowModal(false)}
+                    onSubmit={handleSubmit}
+                />
+            )}
+            {showToast && <SuccessToast onDone={() => setShowToast(false)} />}
 
             {/* ── Page Header ── */}
             <div style={{
@@ -409,9 +545,9 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                             <DollarSign size={17} color="#4db6b6" strokeWidth={1.8} />
                         </div>
                     </div>
-                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>$24,650</div>
+                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>{transactions.length} Total</div>
                     <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
-                        <span style={{ color: '#4db6b6', fontWeight: 600 }}>↑ 12.5%</span> vs last month
+                        <span style={{ color: '#4db6b6', fontWeight: 600 }}>↑ {contextRows.length}</span> new this session
                     </div>
                 </div>
 
@@ -427,9 +563,9 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                             <TrendingUp size={17} color="#d4920a" strokeWidth={1.8} />
                         </div>
                     </div>
-                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>8</div>
+                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>{pendingCount}</div>
                     <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
-                        <span style={{ color: '#d4920a', fontWeight: 600 }}>2 urgent</span> need review
+                        <span style={{ color: '#d4920a', fontWeight: 600 }}>{contextRows.filter(r => r.status === 'Pending Review').length} new</span> need review
                     </div>
                 </div>
 
@@ -445,9 +581,9 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                             <Check size={17} color="#4db6b6" strokeWidth={1.8} />
                         </div>
                     </div>
-                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>3</div>
+                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>{approvedCount}</div>
                     <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
-                        <span style={{ color: '#4db6b6', fontWeight: 600 }}>↑ 1</span> new this week
+                        <span style={{ color: '#4db6b6', fontWeight: 600 }}>↑ {contextRows.filter(r => r.status === 'Approved').length}</span> new this week
                     </div>
                 </div>
 
@@ -458,14 +594,14 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                     padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '10px',
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '13px', color: '#6b7280' }}>Requests</span>
+                        <span style={{ fontSize: '13px', color: '#6b7280' }}>Rejected</span>
                         <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#fdecea', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <AlertTriangle size={17} color="#e04545" strokeWidth={1.8} />
                         </div>
                     </div>
-                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>3 Total</div>
+                    <div style={{ fontSize: '26px', fontWeight: 700, color: '#111827' }}>{rejectedCount} Total</div>
                     <div style={{ fontSize: '12.5px', color: '#9ca3af' }}>
-                        <span style={{ color: '#e04545', fontWeight: 600 }}>↑ 1</span> new this week
+                        <span style={{ color: '#e04545', fontWeight: 600 }}>↑ {contextRows.filter(r => r.status === 'Rejected').length}</span> new this week
                     </div>
                 </div>
             </div>
@@ -503,11 +639,24 @@ export default function FinancialView({ role: _role }: FinancialViewProps) {
                                     style={{
                                         borderBottom: idx < transactions.length - 1 ? '1px solid #f3f4f6' : 'none',
                                         transition: 'background-color 0.12s',
+                                        // Highlight newly-added context rows
+                                        backgroundColor: contextRows.some(r => r.id === tx.id) ? '#fafffe' : 'transparent',
                                     }}
                                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f9fafb')}
-                                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor =
+                                        contextRows.some(r => r.id === tx.id) ? '#fafffe' : 'transparent')}
                                 >
-                                    <td style={{ padding: '18px 20px', fontSize: '13.5px', fontWeight: 500, color: '#111827' }}>{tx.title}</td>
+                                    <td style={{ padding: '18px 20px', fontSize: '13.5px', fontWeight: 500, color: '#111827' }}>
+                                        {tx.title}
+                                        {contextRows.some(r => r.id === tx.id) && (
+                                            <span style={{
+                                                marginLeft: '8px', fontSize: '10px', fontWeight: 600,
+                                                color: '#4db6b6', backgroundColor: '#e6f7f7',
+                                                border: '1px solid #b3e8e8', borderRadius: '10px',
+                                                padding: '2px 7px',
+                                            }}>NEW</span>
+                                        )}
+                                    </td>
                                     <td style={{ padding: '18px 20px', fontSize: '13.5px', color: '#6b7280', whiteSpace: 'nowrap' }}>{tx.date}</td>
                                     <td style={{ padding: '18px 20px', fontSize: '13.5px', fontWeight: 600, color: '#111827' }}>{tx.amount}</td>
                                     <td style={{ padding: '18px 20px' }}><StatusBadge status={tx.status} /></td>
