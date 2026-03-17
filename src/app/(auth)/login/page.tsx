@@ -4,10 +4,13 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { ROLE_ROUTE_MAP } from '@/constants/routes';
+import { useToast } from '@/providers/ToastProvider';
 import { useAuthStore } from '@/store/auth-store';
 
 export default function LoginPage() {
     const router = useRouter();
+    const { showToast } = useToast();
     const [showPassword, setShowPassword] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
     const [formData, setFormData] = useState({ email: '', password: '' });
@@ -19,11 +22,14 @@ export default function LoginPage() {
         clearError();
 
         try {
-            await login({ email: formData.email, password: formData.password });
-            // Redirection is handled by the useEffect in the page or the middleware
-            router.push('/select-role?mode=login');
-        } catch (err) {
-            // Error is already set in the store by the login action
+            const result = await login({ email: formData.email, password: formData.password });
+            showToast('Signed in successfully', 'success');
+            router.push(ROLE_ROUTE_MAP[result.user.role]);
+        } catch (error) {
+            showToast(
+                error instanceof Error ? error.message : 'Login failed. Please try again.',
+                'error'
+            );
         }
     };
 

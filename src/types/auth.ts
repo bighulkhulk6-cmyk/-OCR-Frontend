@@ -14,6 +14,10 @@ export interface User {
     name: string;
     role: UserRole;
     avatar?: string;
+    phoneNumber?: string;
+    location?: string;
+    department?: string;
+    bio?: string;
     createdAt: string;
     updatedAt: string;
 }

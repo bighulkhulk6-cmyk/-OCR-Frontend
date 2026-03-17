@@ -3,6 +3,9 @@
 // ===========================================
 
 import { APP_CONFIG } from '@/constants/config';
+import { normalizeUser } from '@/lib/auth/session';
+import { clearAuthState, setSession } from '@/store/auth-slice';
+import { store } from '@/store/redux-store';
 import type { ApiResponse } from '@/types/api';
 
 class ApiClient {
@@ -19,12 +22,9 @@ class ApiClient {
             'Content-Type': 'application/json',
         };
 
-        // Get token from cookie or localStorage
-        if (typeof window !== 'undefined') {
-            const token = localStorage.getItem(APP_CONFIG.auth.tokenKey);
-            if (token) {
-                headers['Authorization'] = `Bearer ${token}`;
-            }
+        const token = store.getState().auth.token;
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
         }
 
         return headers;
@@ -32,7 +32,8 @@ class ApiClient {
 
     private async request<T>(
         endpoint: string,
-        options: RequestInit = {}
+        options: RequestInit = {},
+        hasRetried = false
     ): Promise<ApiResponse<T>> {
         const url = `${this.baseUrl}${endpoint}`;
         const headers = await this.getHeaders();
@@ -43,6 +44,7 @@ class ApiClient {
         try {
             const response = await fetch(url, {
                 ...options,
+                credentials: 'include',
                 headers: {
                     ...headers,
                     ...options.headers,
@@ -55,6 +57,13 @@ class ApiClient {
             const data = await response.json();
 
             if (!response.ok) {
+                if (response.status === 401 && !hasRetried) {
+                    const refreshed = await this.refreshSession();
+                    if (refreshed) {
+                        return this.request<T>(endpoint, options, true);
+                    }
+                }
+
                 throw {
                     status: response.status,
                     message: data.message || 'An error occurred',
@@ -74,6 +83,38 @@ class ApiClient {
             }
 
             throw error;
+        }
+    }
+
+    private async refreshSession(): Promise<boolean> {
+        try {
+            const response = await fetch(`${this.baseUrl}/auth/refresh-token`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+            });
+
+            const payload = await response.json();
+
+            if (!response.ok || !payload?.data?.user || !payload?.data?.accessToken) {
+                store.dispatch(clearAuthState());
+                return false;
+            }
+
+            store.dispatch(
+                setSession({
+                    user: normalizeUser(payload.data.user),
+                    token: payload.data.accessToken,
+                    firebaseToken: null,
+                })
+            );
+
+            return true;
+        } catch {
+            store.dispatch(clearAuthState());
+            return false;
         }
     }
 

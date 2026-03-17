@@ -7,6 +7,7 @@ import {
   MapPin, Mail, Phone, Calendar, ArrowLeft, Pencil,
   ShieldCheck, FolderOpen,
 } from 'lucide-react';
+import { useToast } from '@/providers/ToastProvider';
 import {
   useDashboard,
   ContextVendor,
@@ -16,6 +17,17 @@ import {
   ComplianceStatus,
   SharedVendorUpdate,
 } from '@/Context/dashboard-context';
+import {
+  createVendor,
+  createVendorProduct,
+  deleteVendor as deleteVendorRequest,
+  deleteVendorProduct as deleteVendorProductRequest,
+  getVendorById,
+  getVendorDocuments,
+  getVendors,
+  updateVendor as updateVendorRequest,
+  updateVendorProduct as updateVendorProductRequest,
+} from '@/lib/api/vendors';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -29,7 +41,8 @@ export type VendorsRole = 'super_admin' | 'admin' | 'user';
 
 export const VENDOR_TYPE_OPTIONS: VendorType[] = ['Pharmacy', 'Supplier', 'Distributor', 'Manufacturer', 'Service'];
 
-const AVATAR_COLORS = ['#c084fc', '#f9a8d4', '#86efac', '#93c5fd', '#fca5a5', '#d8b4fe', '#fda4af', '#4db6b6'];
+const AVATAR_COLORS: string[] = [];
+void AVATAR_COLORS;
 
 export interface Vendor {
   id: string;
@@ -51,6 +64,7 @@ export interface Vendor {
   paymentTerms: string;
   ocrEnabled: boolean;
   products: VendorProduct[];
+  contractDocuments?: string[];
 }
 
 export interface VendorPartnershipFormData {
@@ -74,90 +88,9 @@ export interface VendorProductFormData {
 // ─────────────────────────────────────────────────────────────────────────────
 // MOCK DATA
 // ─────────────────────────────────────────────────────────────────────────────
-const INITIAL_VENDORS: Vendor[] = [
-  {
-    id: '1', name: 'Precision Pharmacies', vendorCode: 'V-001', type: 'Pharmacy',
-    contact: 'contracts@precision.med', phone: '(555) 123-4567', location: 'San Francisco, CA',
-    status: 'Active', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$14,200',
-    confidence: 92, initials: 'PP', avatarColor: '#c084fc',
-    activeContracts: 4, paymentTerms: 'Net 30', ocrEnabled: true,
-    products: [
-      {
-        id: 'p1', name: 'Amoxicillin 500mg', unitPrice: 12.50, supplyCost: 8.00, shipping: 5.00,
-        contractTerms: 'Net 30. All pricing is subject to quarterly review based on market volatility and supply chain adjustments. Minimum order quantity (MOQ) of 50 units applies for free shipping.',
-        complianceStatus: 'Fully Compliant with Clinical Standards',
-        lastAudited: 'March 1, 2024', sku: 'P1',
-      },
-      {
-        id: 'p2', name: 'Lisinopril 10mg', unitPrice: 8.20, supplyCost: 4.49, shipping: 5.00,
-        contractTerms: 'Net 30. Standard pharmaceutical procurement terms apply.',
-        complianceStatus: 'Fully Compliant with Clinical Standards',
-        lastAudited: 'February 15, 2024', sku: 'P2',
-      },
-    ],
-  },
-  {
-    id: '2', name: 'MedLink Pharma', vendorCode: 'V-002', type: 'Supplier',
-    contact: 'hr@medlink.com', phone: '(555) 234-5678', location: 'Chicago, IL',
-    status: 'Flagged', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 61, initials: 'ML', avatarColor: '#f9a8d4',
-    activeContracts: 2, paymentTerms: 'Net 60', ocrEnabled: false,
-    products: [
-      {
-        id: 'p3', name: 'Metformin 500mg', unitPrice: 6.00, supplyCost: 3.50, shipping: 4.00,
-        contractTerms: 'Net 60. Bulk orders of 100+ units qualify for 5% discount.',
-        complianceStatus: 'Partially Compliant',
-        lastAudited: 'January 10, 2024', sku: 'P3',
-      },
-    ],
-  },
-  {
-    id: '3', name: 'SupplyCore Ltd.', vendorCode: 'V-003', type: 'Service',
-    contact: 'supply@supplycore.net', phone: '(555) 345-6789', location: 'Austin, TX',
-    status: 'Active', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 88, initials: 'SC', avatarColor: '#86efac',
-    activeContracts: 3, paymentTerms: 'Net 30', ocrEnabled: true, products: [],
-  },
-  {
-    id: '4', name: 'Apex Distributors', vendorCode: 'V-004', type: 'Supplier',
-    contact: 'apex@apexdist.io', phone: '(555) 456-7890', location: 'San Francisco, CA',
-    status: 'Pending', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 74, initials: 'AD', avatarColor: '#93c5fd',
-    activeContracts: 1, paymentTerms: 'Net 45', ocrEnabled: false, products: [],
-  },
-  {
-    id: '5', name: 'OpsHealth Co.', vendorCode: 'V-005', type: 'Service',
-    contact: 'ops@opshealth.com', phone: '(555) 567-8901', location: 'Houston, TX',
-    status: 'Flagged', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 55, initials: 'OH', avatarColor: '#fca5a5',
-    activeContracts: 0, paymentTerms: 'Net 30', ocrEnabled: false, products: [],
-  },
-  {
-    id: '6', name: 'Nova Medical', vendorCode: 'V-006', type: 'Service',
-    contact: 'nova@novamedical.co', phone: '(555) 678-9012', location: 'Seattle, WA',
-    status: 'Pending', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 70, initials: 'NM', avatarColor: '#d8b4fe',
-    activeContracts: 2, paymentTerms: 'Net 30', ocrEnabled: true, products: [],
-  },
-  {
-    id: '7', name: 'RxPath Solutions', vendorCode: 'V-007', type: 'Service',
-    contact: 'info@rxpath.rx', phone: '(555) 789-0123', location: 'Phoenix, AZ',
-    status: 'Flagged', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 48, initials: 'RP', avatarColor: '#fda4af',
-    activeContracts: 1, paymentTerms: 'Net 60', ocrEnabled: false, products: [],
-  },
-  {
-    id: '8', name: 'PharmaCore Ltd.', vendorCode: 'V-008', type: 'Pharmacy',
-    contact: 'gm@pharmacore.com', phone: '(555) 890-1234', location: 'Miami, FL',
-    status: 'Active', contractEnd: '2025-12-01', lastInvoice: '$450', priceVariance: '$450',
-    confidence: 95, initials: 'PC', avatarColor: '#4db6b6',
-    activeContracts: 5, paymentTerms: 'Net 30', ocrEnabled: true, products: [],
-  },
-];
+export const INITIAL_VENDORS: Vendor[] = [];
 
 const ITEMS_PER_PAGE = 5;
-const TOTAL_RESULTS = 2846;
-
 // ─────────────────────────────────────────────────────────────────────────────
 // DESIGN TOKENS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -251,12 +184,15 @@ function PaginationBtn({ children, onClick, disabled, active = false }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // ROW ACTION MENU (3-dot)
 // ─────────────────────────────────────────────────────────────────────────────
-function RowActionMenu({ vendorId, onViewDetails, onViewFinancials, onDelete, onClose }: {
+function RowActionMenu({ vendorId, onViewDetails, onViewDocuments, onDelete, onClose, direction = 'down', anchorX, anchorY }: {
   vendorId: string;
   onViewDetails: (id: string) => void;
-  onViewFinancials: (id: string) => void;
+  onViewDocuments: (id: string) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
+  direction?: 'up' | 'down';
+  anchorX: number;
+  anchorY: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -267,7 +203,11 @@ function RowActionMenu({ vendorId, onViewDetails, onViewFinancials, onDelete, on
 
   return (
     <div ref={ref} style={{
-      position: 'absolute', right: '8px', top: 'calc(100% + 4px)', zIndex: 50,
+      position: 'fixed',
+      left: Math.max(12, anchorX - 170),
+      top: direction === 'down' ? anchorY + 8 : Math.max(12, anchorY - 140),
+      bottom: 'auto',
+      zIndex: 200,
       backgroundColor: C.bg, border: `1px solid ${C.border}`, borderRadius: '10px',
       boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '170px',
       overflow: 'hidden', animation: 'menuFadeIn 0.12s ease',
@@ -277,10 +217,10 @@ function RowActionMenu({ vendorId, onViewDetails, onViewFinancials, onDelete, on
         onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
         <User size={14} color={C.textMid} /><span>View Details</span>
       </button>
-      <button onClick={() => { onViewFinancials(vendorId); onClose(); }} style={menuItemBase}
+      <button onClick={() => { onViewDocuments(vendorId); onClose(); }} style={menuItemBase}
         onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.bgSoft)}
         onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
-        <FolderOpen size={14} color={C.teal} /><span>View Financial Docs</span>
+        <FolderOpen size={14} color={C.teal} /><span>View Documents</span>
       </button>
       <div style={{ height: '1px', backgroundColor: C.borderLight }} />
       <button onClick={() => { onDelete(vendorId); onClose(); }} style={{ ...menuItemBase, color: C.red }}
@@ -583,7 +523,7 @@ function ConfirmDeleteModal({ productName, onCancel, onConfirm }: {
         </h2>
         <p style={{ fontSize: '13.5px', color: C.textSub, margin: '0 0 24px', lineHeight: 1.6 }}>
           Are you sure you want to delete{' '}
-          <span style={{ fontWeight: 600, color: C.textMid }}>"{productName}"</span>?
+          <span style={{ fontWeight: 600, color: C.textMid }}>&quot;{productName}&quot;</span>?
           This action cannot be undone and may affect associated clinical records.
         </p>
 
@@ -607,6 +547,89 @@ function ConfirmDeleteModal({ productName, onCancel, onConfirm }: {
   );
 }
 
+function DocumentsModal({
+  vendorName,
+  documents,
+  loading,
+  onClose,
+}: {
+  vendorName: string;
+  documents: string[];
+  loading: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      onClick={e => e.target === e.currentTarget && onClose()}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 320,
+        backgroundColor: 'rgba(0,0,0,0.45)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '16px',
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '560px',
+          backgroundColor: C.bg,
+          borderRadius: '16px',
+          padding: '28px',
+          boxSizing: 'border-box',
+          boxShadow: '0 24px 64px rgba(0,0,0,0.18)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+          <div>
+            <h2 style={{ fontSize: '17px', fontWeight: 700, color: C.text, margin: 0 }}>Vendor Documents</h2>
+            <p style={{ fontSize: '13px', color: C.textSub, margin: '6px 0 0' }}>{vendorName || 'Vendor'}</p>
+          </div>
+          <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: C.textMuted, display: 'flex', padding: '4px', borderRadius: '6px' }}>
+            <X size={18} />
+          </button>
+        </div>
+
+        {loading ? (
+          <p style={{ fontSize: '13.5px', color: C.textSub, margin: 0 }}>Loading documents...</p>
+        ) : documents.length === 0 ? (
+          <p style={{ fontSize: '13.5px', color: C.textSub, margin: 0 }}>No documents available.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {documents.map((documentUrl, index) => (
+              <a
+                key={documentUrl}
+                href={documentUrl}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  border: `1px solid ${C.border}`,
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  color: C.teal,
+                  textDecoration: 'none',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ color: C.textMid }}>{`Document ${index + 1}`}</span>
+                <span>Open</span>
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // PRODUCT DETAIL PAGE
 // ─────────────────────────────────────────────────────────────────────────────
@@ -614,8 +637,8 @@ interface ProductDetailPageProps {
   product: VendorProduct;
   vendorName: string;
   onBack: () => void;
-  onUpdate: (updated: VendorProduct) => void;
-  onDelete: (productId: string) => void;
+  onUpdate: (updated: VendorProduct) => Promise<void> | void;
+  onDelete: (productId: string) => Promise<void> | void;
 }
 
 function ProductDetailPage({ product: initialProduct, vendorName, onBack, onUpdate, onDelete }: ProductDetailPageProps) {
@@ -623,7 +646,7 @@ function ProductDetailPage({ product: initialProduct, vendorName, onBack, onUpda
   const [showEditPricing, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDel] = useState(false);
 
-  const handleEditSubmit = (data: VendorProductFormData) => {
+  const handleEditSubmit = async (data: VendorProductFormData) => {
     const updated: VendorProduct = {
       ...product,
       unitPrice: parseFloat(data.unitPrice) || product.unitPrice,
@@ -634,12 +657,12 @@ function ProductDetailPage({ product: initialProduct, vendorName, onBack, onUpda
       lastAudited: data.lastAudited || product.lastAudited,
     };
     setProduct(updated);
-    onUpdate(updated);
+    await onUpdate(updated);
     setShowEdit(false);
   };
 
-  const handleConfirmDelete = () => {
-    onDelete(product.id);
+  const handleConfirmDelete = async () => {
+    await onDelete(product.id);
     // onBack called by parent after delete
   };
 
@@ -830,12 +853,12 @@ interface VendorDetailPageProps {
   vendor: Vendor;
   onBack: () => void;
   onUpdate: (updated: Vendor) => void;
-  onNavigateToFinancials: (vendorId?: string) => void;
   role?: VendorsRole;
 }
 
-function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate, onNavigateToFinancials, role }: VendorDetailPageProps) {
+function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate, role }: VendorDetailPageProps) {
   const { pushAuditEvent, pushApproval } = useDashboard();
+  const { showToast } = useToast();
   const actorLabel = role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin' : 'User';
 
   const [vendor, setVendor] = useState<Vendor>(initialVendor);
@@ -843,172 +866,238 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate, onNavigateT
   const [productModal, setProductModal] = useState<{ open: boolean }>({ open: false });
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documents, setDocuments] = useState<string[]>(initialVendor.contractDocuments || []);
 
   const pushUpdate = (updated: Vendor) => { setVendor(updated); onUpdate(updated); };
+
+  useEffect(() => {
+    setVendor(initialVendor);
+    setDocuments(initialVendor.contractDocuments || []);
+  }, [initialVendor]);
 
   // ── If a product is open, show its detail page ──
   const activeProduct = activeProductId ? vendor.products.find(p => p.id === activeProductId) ?? null : null;
 
   if (activeProduct) {
     return (
-      <ProductDetailPage
-        product={activeProduct}
-        vendorName={vendor.name}
-        onBack={() => setActiveProductId(null)}
-        onUpdate={updatedProduct => {
-          const updated = { ...vendor, products: vendor.products.map(p => p.id === updatedProduct.id ? updatedProduct : p) };
-          pushUpdate(updated);
-          pushAuditEvent({
-            id: `audit-prod-edit-${updatedProduct.id}-${Date.now()}`,
-            category: 'Vendors',
-            title: 'Product Pricing Updated',
-            description: `${updatedProduct.name} pricing or terms updated by ${actorLabel}.`,
-            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-            performedBy: actorLabel,
-          });
-          pushApproval({
-            title: `Update Product: ${updatedProduct.name}`,
-            requester: actorLabel,
-            date: new Date().toISOString().slice(0, 10),
-            description: `Pricing or terms modified for ${updatedProduct.name} at ${vendor.name}. Requires Super Admin review.`,
-            amount: `$${updatedProduct.unitPrice.toFixed(2)}`,
-            vendor: vendor.name,
-            invoiceRef: `prod-edit-${updatedProduct.id}-${Date.now()}`,
-            documentDate: new Date().toISOString().slice(0, 10),
-            totalAmount: `USD${updatedProduct.unitPrice.toFixed(2)}`,
-            clinicLocation: vendor.location || 'N/A',
-          });
-        }}
-        onDelete={productId => {
-          const updated = { ...vendor, products: vendor.products.filter(p => p.id !== productId) };
-          pushUpdate(updated);
-          pushAuditEvent({
-            id: `audit-prod-del-${productId}-${Date.now()}`,
-            category: 'Vendors',
-            title: 'Product Removed',
-            description: `${activeProduct.name} removed from ${vendor.name} catalog by ${actorLabel}.`,
-            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-            performedBy: actorLabel,
-          });
-          pushApproval({
-            title: `Product Removal: ${activeProduct.name}`,
-            requester: actorLabel,
-            date: new Date().toISOString().slice(0, 10),
-            description: `Product ${activeProduct.name} removed from ${vendor.name} contracted catalog. Requires Super Admin sign-off.`,
-            amount: 'N/A',
-            vendor: vendor.name,
-            invoiceRef: `prod-del-${productId}-${Date.now()}`,
-            documentDate: new Date().toISOString().slice(0, 10),
-            totalAmount: 'N/A',
-            clinicLocation: vendor.location || 'N/A',
-          });
-          setActiveProductId(null);
-        }}
-      />
-    );
+        <ProductDetailPage
+          product={activeProduct}
+          vendorName={vendor.name}
+          onBack={() => setActiveProductId(null)}
+          onUpdate={async updatedProduct => {
+            try {
+              await updateVendorProductRequest(vendor.id, updatedProduct.id, {
+                unitPrice: String(updatedProduct.unitPrice),
+                supplyCost: String(updatedProduct.supplyCost),
+                shipping: String(updatedProduct.shipping),
+                contractTerms: updatedProduct.contractTerms,
+                complianceStatus: updatedProduct.complianceStatus,
+                lastAudited: updatedProduct.lastAudited,
+              });
+              const refreshedVendor = await getVendorById(vendor.id);
+              pushUpdate(refreshedVendor);
+              pushAuditEvent({
+                id: `audit-prod-edit-${updatedProduct.id}-${Date.now()}`,
+                category: 'Vendors',
+                title: 'Product Pricing Updated',
+                description: `${updatedProduct.name} pricing or terms updated by ${actorLabel}.`,
+                timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                performedBy: actorLabel,
+              });
+              pushApproval({
+                title: `Update Product: ${updatedProduct.name}`,
+                requester: actorLabel,
+                date: new Date().toISOString().slice(0, 10),
+                description: `Pricing or terms modified for ${updatedProduct.name} at ${vendor.name}. Requires Super Admin review.`,
+                amount: `$${updatedProduct.unitPrice.toFixed(2)}`,
+                vendor: vendor.name,
+                invoiceRef: `prod-edit-${updatedProduct.id}-${Date.now()}`,
+                documentDate: new Date().toISOString().slice(0, 10),
+                totalAmount: `USD${updatedProduct.unitPrice.toFixed(2)}`,
+                clinicLocation: vendor.location || 'N/A',
+              });
+              showToast('Product updated successfully.', 'success');
+            } catch (error) {
+              showToast(error instanceof Error ? error.message : 'Failed to update product.', 'error');
+            }
+          }}
+          onDelete={async productId => {
+            try {
+              await deleteVendorProductRequest(vendor.id, productId);
+              const refreshedVendor = await getVendorById(vendor.id);
+              pushUpdate(refreshedVendor);
+              pushAuditEvent({
+                id: `audit-prod-del-${productId}-${Date.now()}`,
+                category: 'Vendors',
+                title: 'Product Removed',
+                description: `${activeProduct.name} removed from ${vendor.name} catalog by ${actorLabel}.`,
+                timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                performedBy: actorLabel,
+              });
+              pushApproval({
+                title: `Product Removal: ${activeProduct.name}`,
+                requester: actorLabel,
+                date: new Date().toISOString().slice(0, 10),
+                description: `Product ${activeProduct.name} removed from ${vendor.name} contracted catalog. Requires Super Admin sign-off.`,
+                amount: 'N/A',
+                vendor: vendor.name,
+                invoiceRef: `prod-del-${productId}-${Date.now()}`,
+                documentDate: new Date().toISOString().slice(0, 10),
+                totalAmount: 'N/A',
+                clinicLocation: vendor.location || 'N/A',
+              });
+              setActiveProductId(null);
+              showToast('Product deleted successfully.', 'success');
+            } catch (error) {
+              showToast(error instanceof Error ? error.message : 'Failed to delete product.', 'error');
+            }
+          }}
+        />
+      );
   }
 
-  const handleEditVendor = (data: VendorPartnershipFormData) => {
-    pushUpdate({
-      ...vendor,
-      name: data.entityName || vendor.name,
-      type: (data.entityType as VendorType) || vendor.type,
-      paymentTerms: data.net30PaymentTerms ? 'Net 30' : vendor.paymentTerms,
-      ocrEnabled: data.automatedOCR,
-    });
-    pushAuditEvent({
-      id: `audit-vendor-edit-${vendor.id}-${Date.now()}`,
-      category: 'Vendors',
-      title: 'Vendor Settings Updated',
-      description: `Partnership details modified for ${vendor.name} by ${actorLabel}.`,
-      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      performedBy: actorLabel,
-    });
-    pushApproval({
-      title: `Vendor Update: ${data.entityName || vendor.name}`,
-      requester: actorLabel,
-      date: new Date().toISOString().slice(0, 10),
-      description: `Partnership details modified for ${data.entityName || vendor.name}. Requires Super Admin review.`,
-      amount: 'N/A',
-      vendor: data.entityName || vendor.name,
-      invoiceRef: `vendor-edit-${vendor.id}-${Date.now()}`,
-      documentDate: new Date().toISOString().slice(0, 10),
-      totalAmount: 'N/A',
-      clinicLocation: vendor.location || 'N/A',
-    });
-    setShowEdit(false);
-  };
-
-  const handleAddProduct = (data: VendorProductFormData) => {
-    const newProduct: VendorProduct = {
-      id: String(Date.now()),
-      name: data.name,
-      unitPrice: parseFloat(data.unitPrice) || 0,
-      supplyCost: parseFloat(data.supplyCost) || 0,
-      shipping: parseFloat(data.shipping) || 0,
-      contractTerms: data.contractTerms,
-      complianceStatus: data.complianceStatus,
-      lastAudited: data.lastAudited,
-      sku: `P${vendor.products.length + 1}`,
-    };
-    const updated = { ...vendor, products: [...vendor.products, newProduct] };
-    pushUpdate(updated);
-    pushAuditEvent({
-      id: `audit-prod-add-${newProduct.id}`,
-      category: 'Vendors',
-      title: 'Product Added',
-      description: `${newProduct.name} added to ${vendor.name} catalog by ${actorLabel}.`,
-      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      performedBy: actorLabel,
-    });
-    pushApproval({
-      title: `New Product: ${newProduct.name}`,
-      requester: actorLabel,
-      date: new Date().toISOString().slice(0, 10),
-      description: `New contracted product ${newProduct.name} added to ${vendor.name}. Super Admin sign-off required.`,
-      amount: `$${newProduct.unitPrice.toFixed(2)}`,
-      vendor: vendor.name,
-      invoiceRef: `prod-add-${newProduct.id}`,
-      documentDate: new Date().toISOString().slice(0, 10),
-      totalAmount: `USD${newProduct.unitPrice.toFixed(2)}`,
-      clinicLocation: vendor.location || 'N/A',
-    });
-    setProductModal({ open: false });
-    // Navigate to the newly created product's detail page
-    setActiveProductId(newProduct.id);
-  };
-
-  const handleDeleteProductFromTable = (productId: string) => {
-    const prod = vendor.products.find(p => p.id === productId);
-    pushUpdate({ ...vendor, products: vendor.products.filter(p => p.id !== productId) });
-    if (prod) {
+  const handleEditVendor = async (data: VendorPartnershipFormData) => {
+    try {
+      const updatedVendor = await updateVendorRequest(vendor.id, {
+        vendorName: data.entityName || vendor.name,
+        vendorType: data.entityType || vendor.type,
+        contractDocuments: data.contractDocuments,
+        net30PaymentTerms: data.net30PaymentTerms,
+        automatedOCR: data.automatedOCR,
+      });
+      pushUpdate(updatedVendor);
+      setDocuments(updatedVendor.contractDocuments || []);
       pushAuditEvent({
-        id: `audit-prod-del-${prod.id}-${Date.now()}`,
+        id: `audit-vendor-edit-${vendor.id}-${Date.now()}`,
         category: 'Vendors',
-        title: 'Product Removed',
-        description: `${prod.name} removed from ${vendor.name} catalog by ${actorLabel}.`,
+        title: 'Vendor Settings Updated',
+        description: `Partnership details modified for ${vendor.name} by ${actorLabel}.`,
         timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
         performedBy: actorLabel,
       });
       pushApproval({
-        title: `Product Removal: ${prod.name}`,
+        title: `Vendor Update: ${updatedVendor.name || vendor.name}`,
         requester: actorLabel,
         date: new Date().toISOString().slice(0, 10),
-        description: `Product ${prod.name} removed from ${vendor.name} contracted catalog. Requires Super Admin sign-off.`,
+        description: `Partnership details modified for ${updatedVendor.name || vendor.name}. Requires Super Admin review.`,
         amount: 'N/A',
-        vendor: vendor.name,
-        invoiceRef: `prod-del-${prod.id}-${Date.now()}`,
+        vendor: updatedVendor.name || vendor.name,
+        invoiceRef: `vendor-edit-${vendor.id}-${Date.now()}`,
         documentDate: new Date().toISOString().slice(0, 10),
         totalAmount: 'N/A',
+        clinicLocation: updatedVendor.location || 'N/A',
+      });
+      setShowEdit(false);
+      showToast('Vendor updated successfully.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to update vendor.', 'error');
+    }
+  };
+
+  const handleAddProduct = async (data: VendorProductFormData) => {
+    try {
+      const newProduct = await createVendorProduct(vendor.id, {
+        name: data.name,
+        unitPrice: data.unitPrice,
+        supplyCost: data.supplyCost,
+        shipping: data.shipping,
+        contractTerms: data.contractTerms,
+        complianceStatus: data.complianceStatus,
+        lastAudited: data.lastAudited,
+        sku: `P${vendor.products.length + 1}`,
+      });
+      const refreshedVendor = await getVendorById(vendor.id);
+      pushUpdate(refreshedVendor);
+      pushAuditEvent({
+        id: `audit-prod-add-${newProduct.id}`,
+        category: 'Vendors',
+        title: 'Product Added',
+        description: `${newProduct.name} added to ${vendor.name} catalog by ${actorLabel}.`,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        performedBy: actorLabel,
+      });
+      pushApproval({
+        title: `New Product: ${newProduct.name}`,
+        requester: actorLabel,
+        date: new Date().toISOString().slice(0, 10),
+        description: `New contracted product ${newProduct.name} added to ${vendor.name}. Super Admin sign-off required.`,
+        amount: `$${newProduct.unitPrice.toFixed(2)}`,
+        vendor: vendor.name,
+        invoiceRef: `prod-add-${newProduct.id}`,
+        documentDate: new Date().toISOString().slice(0, 10),
+        totalAmount: `USD${newProduct.unitPrice.toFixed(2)}`,
         clinicLocation: vendor.location || 'N/A',
       });
+      setProductModal({ open: false });
+      setActiveProductId(newProduct.id);
+      showToast('Product added successfully.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to add product.', 'error');
+    }
+  };
+
+  const handleDeleteProductFromTable = async (productId: string) => {
+    const prod = vendor.products.find(p => p.id === productId);
+    try {
+      await deleteVendorProductRequest(vendor.id, productId);
+      const refreshedVendor = await getVendorById(vendor.id);
+      pushUpdate(refreshedVendor);
+      if (prod) {
+        pushAuditEvent({
+          id: `audit-prod-del-${prod.id}-${Date.now()}`,
+          category: 'Vendors',
+          title: 'Product Removed',
+          description: `${prod.name} removed from ${vendor.name} catalog by ${actorLabel}.`,
+          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          performedBy: actorLabel,
+        });
+        pushApproval({
+          title: `Product Removal: ${prod.name}`,
+          requester: actorLabel,
+          date: new Date().toISOString().slice(0, 10),
+          description: `Product ${prod.name} removed from ${vendor.name} contracted catalog. Requires Super Admin sign-off.`,
+          amount: 'N/A',
+          vendor: vendor.name,
+          invoiceRef: `prod-del-${prod.id}-${Date.now()}`,
+          documentDate: new Date().toISOString().slice(0, 10),
+          totalAmount: 'N/A',
+          clinicLocation: vendor.location || 'N/A',
+        });
+      }
+      showToast('Product deleted successfully.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to delete product.', 'error');
     }
   };
 
   const fmt = (n: number) => `$${n.toFixed(2)}`;
+  const handleViewDocuments = async () => {
+    setDocumentsOpen(true);
+    setDocumentsLoading(true);
+
+    try {
+      const vendorDocuments = await getVendorDocuments(vendor.id);
+      setDocuments(vendorDocuments);
+    } catch (error) {
+      setDocuments([]);
+      showToast(error instanceof Error ? error.message : 'Failed to load vendor documents.', 'error');
+    } finally {
+      setDocumentsLoading(false);
+    }
+  };
 
   return (
     <>
+      {documentsOpen && (
+        <DocumentsModal
+          vendorName={vendor.name}
+          documents={documents}
+          loading={documentsLoading}
+          onClose={() => setDocumentsOpen(false)}
+        />
+      )}
       {showEditVendor && (
         <VendorPartnershipModal
           mode="edit"
@@ -1066,17 +1155,17 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate, onNavigateT
                 ].map((item, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                     {item.icon}
-                    <span style={{ fontSize: '13px', color: item.text ? C.textSub : C.textMuted, fontStyle: item.text ? 'normal' : 'italic' }}>
-                      {item.text || `Pending ${item.label} extraction...`}
+                    <span style={{ fontSize: '13px', color: item.text ? C.textSub : C.textMuted }}>
+                      {item.text || '—'}
                     </span>
                   </div>
                 ))}
               </div>
             </div>
             <div className="vendor-detail-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              {/* View Documents — navigates to Financial Docs filtered by this vendor */}
+              {/* View Documents */}
               <button
-                onClick={() => onNavigateToFinancials(vendor.id)}
+                onClick={handleViewDocuments}
                 style={{
                   display: 'flex', alignItems: 'center', gap: '7px', padding: '10px 18px', borderRadius: '8px',
                   border: `1px solid ${C.tealBorder}`, backgroundColor: C.tealLight,
@@ -1129,7 +1218,7 @@ function VendorDetailPage({ vendor: initialVendor, onBack, onUpdate, onNavigateT
                     <tr>
                       <td colSpan={5} style={{ padding: '40px 24px', textAlign: 'center' }}>
                         <p style={{ fontSize: '14px', fontWeight: 600, color: C.text, margin: '0 0 4px' }}>No products yet</p>
-                        <p style={{ fontSize: '13px', color: C.textMuted, margin: 0 }}>Click "+ Add Product" to add contracted pricing.</p>
+                        <p style={{ fontSize: '13px', color: C.textMuted, margin: 0 }}>Click &quot;+ Add Product&quot; to add contracted pricing.</p>
                       </td>
                     </tr>
                   ) : vendor.products.map((product, idx) => (
@@ -1223,24 +1312,46 @@ interface VendorsViewProps {
 }
 
 export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateApplied }: VendorsViewProps) {
-  const { setVendors: setContextVendors, vendors: contextVendors, setNavigateTo, pushAuditEvent, pushApproval } = useDashboard();
-  const handleNavigateToFinancials = (vendorId?: string) => setNavigateTo({ page: 'financial', vendorId });
+    const { setVendors: setContextVendors, vendors: contextVendors, pushAuditEvent, pushApproval } = useDashboard();
+    const { showToast } = useToast();
   const actorLabel = role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin' : 'User';
+  const [isLoadingVendors, setIsLoadingVendors] = useState(false);
+  const [hasLoadedVendors, setHasLoadedVendors] = useState(false);
 
 
   // ── Seed INITIAL_VENDORS into context on first mount ──
   // This ensures ReconciliationView always sees vendors even on fresh load.
   useEffect(() => {
-    if (contextVendors.length === 0) {
-      setContextVendors(INITIAL_VENDORS as ContextVendor[]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let isMounted = true;
+
+    const loadVendors = async () => {
+      setIsLoadingVendors(true);
+
+      try {
+        const vendorList = await getVendors();
+        if (!isMounted) return;
+        setContextVendors(vendorList as ContextVendor[]);
+      } catch (error) {
+        if (!isMounted) return;
+        setContextVendors([]);
+        showToast(error instanceof Error ? error.message : 'Failed to load vendors.', 'error');
+      } finally {
+        if (isMounted) {
+          setIsLoadingVendors(false);
+          setHasLoadedVendors(true);
+        }
+      }
+    };
+
+    void loadVendors();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [setContextVendors, showToast]);
 
   // ── Derive local vendor list from context (single source of truth) ──
-  const vendors: Vendor[] = contextVendors.length > 0
-    ? (contextVendors as Vendor[])
-    : INITIAL_VENDORS;
+  const vendors: Vendor[] = contextVendors as Vendor[];
 
   const setVendors = (updater: Vendor[] | ((prev: Vendor[]) => Vendor[])) => {
     setContextVendors(prev => {
@@ -1256,6 +1367,15 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
   const [currentPage, setPage] = useState(1);
   const [showAddModal, setShowAddModal] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documents, setDocuments] = useState<string[]>([]);
+  const [documentsVendorName, setDocumentsVendorName] = useState('');
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number; direction: 'up' | 'down' }>({
+    x: 0,
+    y: 0,
+    direction: 'down',
+  });
   const [detailVendorId, setDetailId] = useState<string | null>(null);
 
   // ── Apply OCR vendor updates ──
@@ -1290,7 +1410,6 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
         vendor={detailVendor}
         onBack={() => setDetailId(null)}
         onUpdate={updated => setVendors(prev => prev.map(v => v.id === updated.id ? updated : v))}
-        onNavigateToFinancials={handleNavigateToFinancials}
         role={role}
       />
     );
@@ -1309,8 +1428,64 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
   const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1)
     .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1);
 
-  const handleAddVendor = (data: VendorPartnershipFormData) => {
-    if (!data.entityName.trim()) return;  // basic validation
+  const handleViewDocumentsFromList = async (vendorId: string) => {
+    const vendor = vendors.find(v => v.id === vendorId);
+    setDocumentsVendorName(vendor?.name || 'Vendor');
+    setDocumentsOpen(true);
+    setDocumentsLoading(true);
+
+    try {
+      const vendorDocuments = await getVendorDocuments(vendorId);
+      setDocuments(vendorDocuments);
+    } catch (error) {
+      setDocuments([]);
+      showToast(error instanceof Error ? error.message : 'Failed to load vendor documents.', 'error');
+    } finally {
+      setDocumentsLoading(false);
+    }
+  };
+
+  const handleAddVendor = async (data: VendorPartnershipFormData) => {
+    if (!data.entityName.trim()) {
+      showToast('Vendor name is required.', 'error');
+      return;
+    }
+    try {
+      const newVendor = await createVendor({
+        vendorName: data.entityName.trim(),
+        vendorType: data.entityType || 'Supplier',
+        contractDocuments: data.contractDocuments,
+        net30PaymentTerms: data.net30PaymentTerms,
+        automatedOCR: data.automatedOCR,
+      });
+      setVendors(prev => [newVendor, ...prev]);
+      setShowAddModal(false);
+      pushAuditEvent({
+        id: `audit-vendor-add-${newVendor.id}`,
+        category: 'Vendors',
+        title: 'Vendor Added',
+        description: `${newVendor.name} (${newVendor.vendorCode}) added as a new ${newVendor.type} partner by ${actorLabel}.`,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        performedBy: actorLabel,
+      });
+      pushApproval({
+        title: `New Vendor: ${newVendor.name}`,
+        requester: actorLabel,
+        date: new Date().toISOString().slice(0, 10),
+        description: `New ${newVendor.type} partnership with ${newVendor.name} (${newVendor.vendorCode}) requires Super Admin sign-off.`,
+        amount: 'N/A',
+        vendor: newVendor.name,
+        invoiceRef: `vendor-add-${newVendor.id}`,
+        documentDate: new Date().toISOString().slice(0, 10),
+        totalAmount: 'N/A',
+        clinicLocation: newVendor.location || 'N/A',
+      });
+      showToast('Vendor created successfully.', 'success');
+      return;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to create vendor.', 'error');
+      return;
+    }
     const nv: Vendor = {
       id: crypto.randomUUID(),
       name: data.entityName.trim(),
@@ -1356,7 +1531,42 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
     });
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
+    const existingVendor = vendors.find(v => v.id === id);
+    try {
+      await deleteVendorRequest(id);
+      setVendors(prev => prev.filter(v => v.id !== id));
+      if (detailVendorId === id) {
+        setDetailId(null);
+      }
+      if (existingVendor) {
+        pushAuditEvent({
+          id: `audit-vendor-del-${id}-${Date.now()}`,
+          category: 'Vendors',
+          title: 'Vendor Removed',
+          description: `${existingVendor.name} (${existingVendor.vendorCode}) removed from the system by ${actorLabel}.`,
+          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          performedBy: actorLabel,
+        });
+        pushApproval({
+          title: `Vendor Removal: ${existingVendor.name}`,
+          requester: actorLabel,
+          date: new Date().toISOString().slice(0, 10),
+          description: `${existingVendor.type} vendor ${existingVendor.name} (${existingVendor.vendorCode}) was removed and requires Super Admin review.`,
+          amount: 'N/A',
+          vendor: existingVendor.name,
+          invoiceRef: `vendor-del-${id}-${Date.now()}`,
+          documentDate: new Date().toISOString().slice(0, 10),
+          totalAmount: 'N/A',
+          clinicLocation: existingVendor.location || 'N/A',
+        });
+      }
+      showToast('Vendor deleted successfully.', 'success');
+      return;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to delete vendor.', 'error');
+      return;
+    }
     const v = vendors.find(v => v.id === id);
     setVendors(prev => prev.filter(v => v.id !== id));
     if (v) {
@@ -1386,6 +1596,14 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      {documentsOpen && (
+        <DocumentsModal
+          vendorName={documentsVendorName}
+          documents={documents}
+          loading={documentsLoading}
+          onClose={() => setDocumentsOpen(false)}
+        />
+      )}
       {showAddModal && (
         <VendorPartnershipModal mode="add" onClose={() => setShowAddModal(false)} onSubmit={handleAddVendor} />
       )}
@@ -1495,7 +1713,20 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
                     )}
                   </td>
                   <td style={{ padding: '14px 20px', position: 'relative' }}>
-                    <button onClick={() => setOpenMenuId(openMenuId === vendor.id ? null : vendor.id)} style={{
+                    <button onClick={(e) => {
+                      if (openMenuId === vendor.id) {
+                        setOpenMenuId(null);
+                        return;
+                      }
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const direction = idx >= Math.max(0, paginated.length - 2) ? 'up' : 'down';
+                      setMenuPosition({
+                        x: rect.right,
+                        y: direction === 'down' ? rect.bottom : rect.top,
+                        direction,
+                      });
+                      setOpenMenuId(vendor.id);
+                    }} style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       width: '32px', height: '32px',
                       border: `1px solid ${openMenuId === vendor.id ? '#d1d5db' : C.border}`,
@@ -1510,18 +1741,25 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
                       <RowActionMenu
                         vendorId={vendor.id}
                         onViewDetails={id => { setDetailId(id); setOpenMenuId(null); }}
-                        onViewFinancials={id => { handleNavigateToFinancials(id); setOpenMenuId(null); }}
+                        onViewDocuments={id => { void handleViewDocumentsFromList(id); setOpenMenuId(null); }}
                         onDelete={id => { handleDelete(id); setOpenMenuId(null); }}
                         onClose={() => setOpenMenuId(null)}
+                        direction={menuPosition.direction}
+                        anchorX={menuPosition.x}
+                        anchorY={menuPosition.y}
                       />
                     )}
                   </td>
                 </tr>
               )) : (
                 <tr>
-                  <td colSpan={7} style={{ padding: '48px', textAlign: 'center' }}>
-                    <p style={{ fontSize: '15px', fontWeight: 600, color: C.text, margin: '0 0 4px' }}>No vendors found</p>
-                    <p style={{ fontSize: '13.5px', color: C.textMuted, margin: 0 }}>Try adjusting your search or filters.</p>
+                  <td colSpan={8} style={{ padding: '48px', textAlign: 'center' }}>
+                    <p style={{ fontSize: '15px', fontWeight: 600, color: C.text, margin: '0 0 4px' }}>
+                      {isLoadingVendors ? 'Loading vendors...' : hasLoadedVendors ? 'No vendors found' : 'Preparing vendors...'}
+                    </p>
+                    <p style={{ fontSize: '13.5px', color: C.textMuted, margin: 0 }}>
+                      {isLoadingVendors ? 'Please wait while vendor data loads.' : 'Try adjusting your search or filters.'}
+                    </p>
                   </td>
                 </tr>
               )}
@@ -1533,7 +1771,7 @@ export default function VendorsView({ role, vendorUpdates = [], onVendorUpdateAp
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderTop: `1px solid ${C.borderLight}`, flexWrap: 'wrap', gap: '12px' }}>
           <span style={{ fontSize: '13px', color: C.textSub }}>
             Showing {Math.min((safePage - 1) * ITEMS_PER_PAGE + 1, filtered.length)} to{' '}
-            {Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} of {TOTAL_RESULTS.toLocaleString()} result
+            {Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length.toLocaleString()} result
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
             <PaginationBtn onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1}>

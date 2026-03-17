@@ -4,10 +4,10 @@ import { useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Loader2, ArrowLeft, Crown, Building2, Shield } from 'lucide-react';
 import Link from 'next/link';
+import { ROLE_ROUTE_MAP } from '@/constants/routes';
+import { useToast } from '@/providers/ToastProvider';
 import { useAuthStore } from '@/store/auth-store';
 import { UserRole } from '@/types/auth';
-
-// ── Role metadata ──────────────────────────────────────────────────────────────
 
 const ROLE_META: Record<
     string,
@@ -19,10 +19,8 @@ const ROLE_META: Record<
         accentColor: string;
         accentHover: string;
         accentRing: string;
-        dashboardHref: string;   // real URL — (dashboard) group prefix is invisible
+        dashboardHref: string;
         userRole: UserRole;
-        demoEmail: string;       // hint for devs/demo
-        demoPassword: string;
     }
 > = {
     'super-admin': {
@@ -35,8 +33,6 @@ const ROLE_META: Record<
         accentRing: 'rgba(124,58,237,0.12)',
         dashboardHref: '/super-admin',
         userRole: UserRole.SUPER_ADMIN,
-        demoEmail: 'superadmin@enterprise.com',
-        demoPassword: 'Admin@123',
     },
     admin: {
         label: 'Admin',
@@ -48,8 +44,6 @@ const ROLE_META: Record<
         accentRing: 'rgba(37,99,235,0.12)',
         dashboardHref: '/admin',
         userRole: UserRole.ADMIN,
-        demoEmail: 'admin@enterprise.com',
-        demoPassword: 'Admin@123',
     },
     user: {
         label: 'User',
@@ -61,33 +55,29 @@ const ROLE_META: Record<
         accentRing: 'rgba(234,88,12,0.12)',
         dashboardHref: '/user',
         userRole: UserRole.USER,
-        demoEmail: 'user@enterprise.com',
-        demoPassword: 'Admin@123',
     },
 };
-
-// ── Component ──────────────────────────────────────────────────────────────────
 
 export default function RoleLoginPage({ params }: { params: Promise<{ role: string }> }) {
     const { role } = use(params);
     const router = useRouter();
+    const { showToast } = useToast();
     const { login } = useAuthStore();
-
-    const meta = ROLE_META[role];
-
-    // Redirect to role selector if invalid role
-    if (!meta) {
-        if (typeof window !== 'undefined') router.replace('/select-role?mode=login');
-        return null;
-    }
-
-    const Icon = meta.icon;
 
     const [showPassword, setShowPassword] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [formData, setFormData] = useState({ email: '', password: '' });
+
+    const meta = ROLE_META[role];
+
+    if (!meta) {
+        if (typeof window !== 'undefined') router.replace('/select-role?mode=login');
+        return null;
+    }
+
+    const Icon = meta.icon;
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -104,21 +94,15 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
         setError('');
 
         try {
-            // Call real auth store login — sets isAuthenticated: true in Zustand
-            await login({ email: formData.email, password: formData.password });
-
-            // Navigate to the correct role dashboard
-            router.push(meta.dashboardHref);
+            const result = await login({ email: formData.email, password: formData.password });
+            showToast(`Signed in as ${result.user.name}`, 'success');
+            router.push(ROLE_ROUTE_MAP[result.user.role]);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Invalid email or password. Please try again.');
+            const message = err instanceof Error ? err.message : 'Invalid email or password. Please try again.';
+            setError(message);
+            showToast(message, 'error');
             setIsLoading(false);
         }
-    };
-
-    // Quick-fill demo credentials
-    const fillDemoCredentials = () => {
-        setFormData({ email: meta.demoEmail, password: meta.demoPassword });
-        if (error) setError('');
     };
 
     const inputBase: React.CSSProperties = {
@@ -148,8 +132,6 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
 
     return (
         <div className="w-full" style={{ maxWidth: '380px' }}>
-
-            {/* ── Role badge ── */}
             <div style={{ marginBottom: '28px' }}>
                 <button
                     onClick={() => router.push('/select-role?mode=login')}
@@ -174,7 +156,6 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                     Change role
                 </button>
 
-                {/* Role pill */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
                     <div
                         style={{
@@ -191,7 +172,15 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                         <Icon size={18} color={meta.iconColor} strokeWidth={1.8} />
                     </div>
                     <div>
-                        <div style={{ fontSize: '11px', fontWeight: 600, color: '#9CA3AF', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                        <div
+                            style={{
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                color: '#9CA3AF',
+                                letterSpacing: '0.08em',
+                                textTransform: 'uppercase',
+                            }}
+                        >
                             Signing in as
                         </div>
                         <div style={{ fontSize: '16px', fontWeight: 700, color: '#111827' }}>{meta.label}</div>
@@ -215,50 +204,7 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                 </p>
             </div>
 
-            {/* ── Demo hint banner ── */}
-            <div
-                style={{
-                    marginBottom: '20px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    borderRadius: '8px',
-                    border: `1px solid ${meta.accentColor}33`,
-                    backgroundColor: `${meta.accentColor}08`,
-                    padding: '10px 14px',
-                    fontSize: '12.5px',
-                    color: meta.accentColor,
-                }}
-            >
-                <div>
-                    <span style={{ fontWeight: 600 }}>Demo credentials</span>
-                    {' — '}{meta.demoEmail}
-                </div>
-                <button
-                    type="button"
-                    onClick={fillDemoCredentials}
-                    style={{
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: meta.accentColor,
-                        background: 'none',
-                        border: `1px solid ${meta.accentColor}55`,
-                        borderRadius: '6px',
-                        padding: '3px 10px',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        flexShrink: 0,
-                    }}
-                >
-                    Fill in
-                </button>
-            </div>
-
-            {/* ── Form ── */}
             <form onSubmit={handleSubmit} noValidate>
-
-                {/* Error banner */}
                 {error && (
                     <div
                         style={{
@@ -274,12 +220,11 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                             color: '#dc2626',
                         }}
                     >
-                        <span style={{ marginTop: '1px', flexShrink: 0 }}>⚠</span>
+                        <span style={{ marginTop: '1px', flexShrink: 0 }}>!</span>
                         <span>{error}</span>
                     </div>
                 )}
 
-                {/* ── Email ── */}
                 <div style={{ marginBottom: '16px' }}>
                     <label
                         htmlFor="login-email"
@@ -302,7 +247,6 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                     />
                 </div>
 
-                {/* ── Password ── */}
                 <div style={{ marginBottom: '16px' }}>
                     <label
                         htmlFor="login-password"
@@ -319,7 +263,7 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                             required
                             value={formData.password}
                             onChange={handleChange}
-                            placeholder="••••••••"
+                            placeholder="........"
                             style={{ ...inputBase, paddingRight: '44px' }}
                             onFocus={(e) => Object.assign(e.currentTarget.style, { ...focusStyle, paddingRight: '44px' })}
                             onBlur={(e) => Object.assign(e.currentTarget.style, { ...blurStyle, paddingRight: '44px' })}
@@ -348,7 +292,6 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                     </div>
                 </div>
 
-                {/* ── Remember me + Forgot password ── */}
                 <div
                     style={{
                         display: 'flex',
@@ -376,7 +319,6 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                     </Link>
                 </div>
 
-                {/* ── Sign in button ── */}
                 <button
                     type="submit"
                     disabled={isLoading}
@@ -399,13 +341,17 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                         transition: 'background-color 0.15s',
                         outline: 'none',
                     }}
-                    onMouseEnter={(e) => { if (!isLoading) e.currentTarget.style.backgroundColor = meta.accentHover; }}
-                    onMouseLeave={(e) => { if (!isLoading) e.currentTarget.style.backgroundColor = meta.accentColor; }}
+                    onMouseEnter={(e) => {
+                        if (!isLoading) e.currentTarget.style.backgroundColor = meta.accentHover;
+                    }}
+                    onMouseLeave={(e) => {
+                        if (!isLoading) e.currentTarget.style.backgroundColor = meta.accentColor;
+                    }}
                 >
                     {isLoading ? (
                         <>
                             <Loader2 style={{ width: '18px', height: '18px', animation: 'spin 1s linear infinite' }} />
-                            Signing in…
+                            Signing in...
                         </>
                     ) : (
                         `Sign in as ${meta.label}`
@@ -413,7 +359,6 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                 </button>
             </form>
 
-            {/* ── Footer ── */}
             <div style={{ marginTop: '24px', textAlign: 'center' }}>
                 <p style={{ fontSize: '14px', color: '#667085', margin: 0 }}>
                     Don&apos;t have an account?{' '}

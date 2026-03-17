@@ -8,6 +8,7 @@ import {
     CheckSquare, Clock, Settings, ChevronDown, Menu,
     Bell, Search, LogOut, User,
 } from 'lucide-react';
+import { useToast } from '@/providers/ToastProvider';
 import { useAuthStore } from '@/store/auth-store';
 import { DashboardProvider } from '@/Context/dashboard-context';
 
@@ -60,6 +61,7 @@ function formatRole(role: string): string {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
+    const { showToast } = useToast();
     const [mobileOpen, setMobileOpen] = useState(false);
 
     // ── User dropdown state ──
@@ -123,6 +125,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const handleLogout = () => {
         setDropdownOpen(false);
         logout();
+        showToast('Signed out successfully', 'success');
         router.push('/');
     };
 
