@@ -1,21 +1,29 @@
-'use client';
+﻿'use client';
 
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Upload, MoreVertical, ChevronLeft, ChevronRight, Download, X, FileText, Wallet, Loader2 } from 'lucide-react';
 import { SharedVendorUpdate, SharedApprovalItem, ContextVendor } from '@/Context/dashboard-context';
-import { useDashboard } from '@/Context/dashboard-context';
+import { useToast } from '@/providers/ToastProvider';
+import {
+    confirmReconciliationMatch,
+    exportReconciliationLogs,
+    flagReconciliationDiscrepancy,
+    getReconciliationLogById,
+    getReconciliationLogs,
+    processReconciliationDocument,
+} from '@/lib/api/reconciliation';
 
-// ─── Role type ────────────────────────────────────────────────────────────────
+// --- Role type ----------------------------------------------------------------
 
 export type ReconciliationRole = 'super_admin' | 'admin' | 'user';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// --- Types --------------------------------------------------------------------
 
 type ReconciliationStatus = 'Matched' | 'Discrepancy' | 'Pending';
 type SourceType = 'Petty Cash' | 'Invoice' | 'EHR';
 type DocumentType = 'invoice' | 'petty_cash';
 
-export interface ReconciliationVendor extends ContextVendor { }
+export type ReconciliationVendor = ContextVendor;
 
 interface ReconciliationLog {
     id: string;
@@ -29,22 +37,29 @@ interface ReconciliationLog {
     certainty: number;
     vendorId?: string;
     vendorName?: string;
+    documentType?: 'invoice' | 'petty_cash' | 'ehr';
+    location?: string;
+    extractedFields?: Array<{ label: string; value: string; confidence: number }>;
+    lineItems?: Array<{
+        name: string;
+        quantity: string;
+        billedUnitPrice: string;
+        contractedUnitPrice: string;
+        variance: string;
+        status: string;
+    }>;
+    discrepancies?: Array<{ type: string; message: string; severity: string }>;
+    comparisonSummary?: {
+        ocrCashTotal: string;
+        ehrCashTotal: string;
+        ocrCardTotal: string;
+        ehrCardTotal: string;
+        varianceTotal: string;
+        overchargeTotal: string;
+    };
 }
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const ALL_LOGS: ReconciliationLog[] = [
-    { id: '1', status: 'Matched', sourceType: 'Petty Cash', recordDate: '2023-11-01', reportedAmount: '$450', ocrExtracted: '$450', confidence: 78, clinic: 'Downtown Clinic', certainty: 98, vendorName: 'Precision Pharmacies' },
-    { id: '2', status: 'Discrepancy', sourceType: 'Invoice', recordDate: '2023-11-01', reportedAmount: '$450', ocrExtracted: '$450', confidence: 42, clinic: 'Westside Medical', certainty: 74, vendorName: 'MedLink Pharma' },
-    { id: '3', status: 'Matched', sourceType: 'EHR', recordDate: '2023-11-01', reportedAmount: '$450', ocrExtracted: '$450', confidence: 55, clinic: 'North Health Hub', certainty: 88, vendorName: 'SupplyCore Ltd.' },
-    { id: '4', status: 'Pending', sourceType: 'Invoice', recordDate: '2023-11-01', reportedAmount: '$450', ocrExtracted: '$450', confidence: 90, clinic: 'East Care Center', certainty: 95, vendorName: 'Apex Distributors' },
-    { id: '5', status: 'Discrepancy', sourceType: 'Petty Cash', recordDate: '2023-11-01', reportedAmount: '$450', ocrExtracted: '$450', confidence: 30, clinic: 'City Pharmacy', certainty: 62, vendorName: 'OpsHealth Co.' },
-    { id: '6', status: 'Matched', sourceType: 'EHR', recordDate: '2023-11-02', reportedAmount: '$820', ocrExtracted: '$820', confidence: 95, clinic: 'South Clinic', certainty: 99, vendorName: 'Nova Medical' },
-    { id: '7', status: 'Pending', sourceType: 'Invoice', recordDate: '2023-11-02', reportedAmount: '$310', ocrExtracted: '$310', confidence: 67, clinic: 'Lakeside Pharmacy', certainty: 81, vendorName: 'RxPath Solutions' },
-    { id: '8', status: 'Discrepancy', sourceType: 'Petty Cash', recordDate: '2023-11-03', reportedAmount: '$275', ocrExtracted: '$290', confidence: 38, clinic: 'Metro Dispensary', certainty: 55, vendorName: 'PharmaCore Ltd.' },
-    { id: '9', status: 'Matched', sourceType: 'EHR', recordDate: '2023-11-03', reportedAmount: '$650', ocrExtracted: '$650', confidence: 88, clinic: 'Harbor Health', certainty: 96, vendorName: 'Precision Pharmacies' },
-    { id: '10', status: 'Pending', sourceType: 'Invoice', recordDate: '2023-11-04', reportedAmount: '$190', ocrExtracted: '$190', confidence: 72, clinic: 'Uptown Clinic', certainty: 78, vendorName: 'MedLink Pharma' },
-];
+// --- Mock Data ----------------------------------------------------------------
 
 const ITEMS_PER_PAGE = 5;
 
@@ -78,7 +93,7 @@ const statusStyles: Record<ReconciliationStatus, { bg: string; color: string; bo
     Pending: { bg: '#fef9ec', color: '#d4920a', border: '#f5dfaa' },
 };
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
+// --- Sub-components -----------------------------------------------------------
 
 function StatusBadge({ status }: { status: ReconciliationStatus }) {
     const s = statusStyles[status];
@@ -125,6 +140,9 @@ function ConfidenceBar({ value }: { value: number }) {
                     backgroundColor: '#4db6b6', transition: 'width 0.3s ease',
                 }} />
             </div>
+            <span style={{ fontSize: '12.5px', color: '#6b7280', whiteSpace: 'nowrap' }}>
+                {value}%
+            </span>
         </div>
     );
 }
@@ -148,16 +166,27 @@ function PaginationBtn({ children, onClick, disabled, active = false }: {
     );
 }
 
-// ─── OCR Review Modal ─────────────────────────────────────────────────────────
+// --- OCR Review Modal ---------------------------------------------------------
 
 function OcrReviewModal({ log, onClose, onConfirmMatch, onFlagDiscrepancy }: {
     log: ReconciliationLog;
     onClose: () => void;
-    onConfirmMatch: (log: ReconciliationLog, notes: string) => void;
-    onFlagDiscrepancy: (log: ReconciliationLog, notes: string) => void;
+    onConfirmMatch: (log: ReconciliationLog, notes: string) => Promise<boolean>;
+    onFlagDiscrepancy: (log: ReconciliationLog, notes: string) => Promise<boolean>;
 }) {
     const [notes, setNotes] = useState('');
     const [actionDone, setActionDone] = useState<'matched' | 'flagged' | null>(null);
+    const extractedFields = log.extractedFields || [];
+    const lineItems = log.lineItems || [];
+    const discrepancies = log.discrepancies || [];
+    const summary = log.comparisonSummary || {
+        ocrCashTotal: '--',
+        ehrCashTotal: '--',
+        ocrCardTotal: '--',
+        ehrCardTotal: '--',
+        varianceTotal: '--',
+        overchargeTotal: '--',
+    };
 
     return (
         <div
@@ -251,6 +280,105 @@ function OcrReviewModal({ log, onClose, onConfirmMatch, onFlagDiscrepancy }: {
                     </div>
                 </div>
 
+                <div style={{ marginBottom: '20px' }}>
+                    <p style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 10px 0' }}>
+                        Extracted OCR Data
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+                        {extractedFields.length > 0 ? extractedFields.map((field) => (
+                            <div key={field.label} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #e5e7eb', backgroundColor: '#fff' }}>
+                                <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                                    {field.label}
+                                </p>
+                                <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#111827' }}>{field.value}</p>
+                                <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>Confidence: {field.confidence}%</p>
+                            </div>
+                        )) : (
+                            <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #e5e7eb', backgroundColor: '#fff', fontSize: '13px', color: '#9ca3af' }}>
+                                No extracted fields available.
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: '20px' }}>
+                    <p style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 10px 0' }}>
+                        Comparison Summary
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+                        {[
+                            ['OCR Cash', summary.ocrCashTotal],
+                            ['EHR Cash', summary.ehrCashTotal],
+                            ['OCR Card', summary.ocrCardTotal],
+                            ['EHR Card', summary.ehrCardTotal],
+                            ['Variance', summary.varianceTotal],
+                            ['Overcharge', summary.overchargeTotal],
+                        ].map(([label, value]) => (
+                            <div key={label} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #e5e7eb', backgroundColor: '#fff' }}>
+                                <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</p>
+                                <p style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#111827' }}>{value}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: '20px' }}>
+                    <p style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 10px 0' }}>
+                        Intelligent Review Findings
+                    </p>
+                    {discrepancies.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {discrepancies.map((item, index) => (
+                                <div key={`${item.type}-${index}`} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #f5d0d0', backgroundColor: '#fff7f7' }}>
+                                    <p style={{ margin: '0 0 4px 0', fontSize: '13px', fontWeight: 700, color: '#991b1b' }}>{item.type}</p>
+                                    <p style={{ margin: 0, fontSize: '13px', color: '#7f1d1d' }}>{item.message}</p>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #d1fae5', backgroundColor: '#f0fdf4', fontSize: '13px', color: '#166534' }}>
+                            No discrepancy reasons were provided by the system for this record.
+                        </div>
+                    )}
+                </div>
+
+                <div style={{ marginBottom: '24px' }}>
+                    <p style={{ fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '0 0 10px 0' }}>
+                        {log.documentType === 'invoice' ? 'Medication / Contract Line Items' : 'Reconciliation Line Items'}
+                    </p>
+                    {lineItems.length > 0 ? (
+                        <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '10px' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '540px' }}>
+                                <thead>
+                                    <tr style={{ backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+                                        {['Item', 'Qty', 'Billed', 'Contracted', 'Variance', 'Status'].map((heading) => (
+                                            <th key={heading} style={{ padding: '10px 12px', textAlign: 'left', fontSize: '12px', fontWeight: 700, color: '#6b7280' }}>
+                                                {heading}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {lineItems.map((item, index) => (
+                                        <tr key={`${item.name}-${index}`} style={{ borderBottom: index < lineItems.length - 1 ? '1px solid #f3f4f6' : 'none' }}>
+                                            <td style={{ padding: '10px 12px', fontSize: '13px', color: '#111827' }}>{item.name}</td>
+                                            <td style={{ padding: '10px 12px', fontSize: '13px', color: '#374151' }}>{item.quantity}</td>
+                                            <td style={{ padding: '10px 12px', fontSize: '13px', color: '#374151' }}>{item.billedUnitPrice}</td>
+                                            <td style={{ padding: '10px 12px', fontSize: '13px', color: '#374151' }}>{item.contractedUnitPrice}</td>
+                                            <td style={{ padding: '10px 12px', fontSize: '13px', color: '#374151' }}>{item.variance}</td>
+                                            <td style={{ padding: '10px 12px', fontSize: '13px', color: '#374151' }}>{item.status}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ) : (
+                        <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #e5e7eb', backgroundColor: '#fff', fontSize: '13px', color: '#9ca3af' }}>
+                            No line-item comparison data available.
+                        </div>
+                    )}
+                </div>
+
                 {/* Auditor Notes */}
                 <div style={{ marginBottom: '24px' }}>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '8px' }}>
@@ -283,7 +411,7 @@ function OcrReviewModal({ log, onClose, onConfirmMatch, onFlagDiscrepancy }: {
                             border: `1px solid ${actionDone === 'matched' ? '#b3ead8' : '#f5b8b8'}`,
                         }}>
                             <span style={{ fontSize: '13.5px', fontWeight: 600, color: actionDone === 'matched' ? '#0d9e6e' : '#e04545' }}>
-                                {actionDone === 'matched' ? '✓ Verified and saved successfully' : '⚠ Flagged and submitted for approval'}
+                                {actionDone === 'matched' ? '? Verified and saved successfully' : '? Flagged and submitted for approval'}
                             </span>
                         </div>
                         <button
@@ -307,7 +435,10 @@ function OcrReviewModal({ log, onClose, onConfirmMatch, onFlagDiscrepancy }: {
                         </button>
                         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                             <button
-                                onClick={() => { onFlagDiscrepancy(log, notes); setActionDone('flagged'); }}
+                                onClick={async () => {
+                                    const ok = await onFlagDiscrepancy(log, notes);
+                                    if (ok) setActionDone('flagged');
+                                }}
                                 style={{ padding: '10px 20px', borderRadius: '8px', border: 'none', backgroundColor: '#dc2626', fontSize: '14px', fontWeight: 600, color: '#fff', cursor: 'pointer', transition: 'background-color 0.15s', whiteSpace: 'nowrap', flexShrink: 0 }}
                                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#b91c1c')}
                                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#dc2626')}
@@ -315,7 +446,10 @@ function OcrReviewModal({ log, onClose, onConfirmMatch, onFlagDiscrepancy }: {
                                 Discrepancy
                             </button>
                             <button
-                                onClick={() => { onConfirmMatch(log, notes); setActionDone('matched'); }}
+                                onClick={async () => {
+                                    const ok = await onConfirmMatch(log, notes);
+                                    if (ok) setActionDone('matched');
+                                }}
                                 style={{ padding: '10px 20px', borderRadius: '8px', border: 'none', backgroundColor: '#4db6b6', fontSize: '14px', fontWeight: 600, color: '#fff', cursor: 'pointer', transition: 'background-color 0.15s', whiteSpace: 'nowrap', flexShrink: 0 }}
                                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
                                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
@@ -336,14 +470,26 @@ function OcrReviewModal({ log, onClose, onConfirmMatch, onFlagDiscrepancy }: {
     );
 }
 
-// ─── Main exported view ───────────────────────────────────────────────────────
+// --- Main exported view -------------------------------------------------------
 
 export interface ReconciliationViewProps {
     role: ReconciliationRole;
     vendors?: ReconciliationVendor[];
     onVendorUpdated?: (vendorId: string, update: SharedVendorUpdate) => void;
     onApprovalSubmitted?: (item: SharedApprovalItem) => void;
-    onDocumentProcessed?: (doc: any) => void;
+    onDocumentProcessed?: (doc: {
+        id: string;
+        title: string;
+        date: string;
+        amount: string;
+        status: 'Pending Review' | 'Approved' | 'Rejected';
+        category: 'Pharmacy' | 'Supplies' | 'Equipment' | 'Services' | 'Utilities';
+        submitter: string;
+        vendorId?: string;
+        vendorName?: string;
+        docType: 'Invoice' | 'Petty Cash' | 'Contract';
+        ocrConfidence?: number;
+    }) => void;
 }
 
 export default function ReconciliationView({
@@ -353,37 +499,42 @@ export default function ReconciliationView({
     onApprovalSubmitted,
     onDocumentProcessed,
 }: ReconciliationViewProps) {
-    const { pushAuditEvent } = useDashboard();
-    const actorLabel = role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin' : 'User';
+    const { showToast } = useToast();
+    const canReview = role !== 'user';
 
-    // ── Upload panel state ──
+    // -- Upload panel state --
     const [docType, setDocType] = useState<DocumentType>('invoice');
     const [selectedVendorId, setSelectedVendorId] = useState<string>('');
     const [dragOver, setDragOver] = useState(false);
-    const [uploadedFile, setUploadedFile] = useState<string | null>(null);
+    const [uploadedFile, setUploadedFile] = useState<File | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [processedOnce, setProcessedOnce] = useState(false);
 
-    // ── Reconciliation log state (live — new entries prepended) ──
-    const [logs, setLogs] = useState<ReconciliationLog[]>(ALL_LOGS);
+    // -- Reconciliation log state --
+    const [logs, setLogs] = useState<ReconciliationLog[]>([]);
+    const [totalItems, setTotalItems] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    const [isLoadingLogs, setIsLoadingLogs] = useState(true);
+    const [isExporting, setIsExporting] = useState(false);
 
-    // ── Table / modal state ──
+    // -- Table / modal state --
     const [currentPage, setCurrentPage] = useState(1);
     const [selectedLog, setSelectedLog] = useState<ReconciliationLog | null>(null);
+    const [isDetailLoading, setIsDetailLoading] = useState(false);
 
     const fileRef = useRef<HTMLInputElement>(null);
 
-    const totalPages = Math.ceil(logs.length / ITEMS_PER_PAGE);
-    const paginated = logs.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
-    const visiblePages = Array.from({ length: Math.min(totalPages, 3) }, (_, i) => i + 1);
+    const paginated = logs;
+    const visiblePages = Array.from({ length: Math.min(totalPages, 3) }, (_, i) => Math.max(1, Math.min(totalPages, currentPage - 1 + i)))
+        .filter((page, index, arr) => arr.indexOf(page) === index);
 
-    // ── Derived ──
+    // -- Derived --
     const canProcess = !!selectedVendorId && !!uploadedFile && !isProcessing;
     const selectedVendor = vendors.find(v => v.id === selectedVendorId);
 
-    // ── File selection (no OCR yet — just store the file name) ──
-    const acceptFile = (name: string) => {
-        setUploadedFile(name);
+    // -- File selection (no OCR yet — just store the file name) --
+    const acceptFile = (file: File) => {
+        setUploadedFile(file);
         setProcessedOnce(false);
     };
 
@@ -391,159 +542,177 @@ export default function ReconciliationView({
         e.preventDefault();
         setDragOver(false);
         const file = e.dataTransfer.files[0];
-        if (file) acceptFile(file.name);
+        if (file) acceptFile(file);
     };
 
     const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (file) acceptFile(file.name);
+        if (file) acceptFile(file);
     };
 
-    // ── Process button → OCR fires here, using real selectedVendorId ──
-    const handleProcess = () => {
-        if (!canProcess) return;
+    const handleStartIntelligentReview = async () => {
+        const targetLog =
+            logs.find((log) => log.status === 'Pending') ||
+            logs.find((log) => log.status === 'Discrepancy') ||
+            logs[0];
+
+        if (!targetLog) {
+            showToast('No reconciliation records are available to review.', 'error');
+            return;
+        }
+
+        setSelectedLog(targetLog);
+        setIsDetailLoading(true);
+
+        try {
+            const detail = await getReconciliationLogById(targetLog.id);
+            setSelectedLog(normalizeLog(detail));
+            showToast('Intelligent review opened for the latest flagged record.', 'success');
+        } catch {
+            showToast('Opened review with the latest available record.', 'success');
+        } finally {
+            setIsDetailLoading(false);
+        }
+    };
+
+    const normalizeLog = (log: Awaited<ReturnType<typeof getReconciliationLogById>>): ReconciliationLog => ({
+        id: log.id,
+        status: log.status,
+        sourceType: log.sourceType,
+        recordDate: log.recordDate,
+        reportedAmount: log.reportedAmount,
+        ocrExtracted: log.ocrExtracted,
+        confidence: log.confidence,
+        clinic: log.clinic,
+        certainty: log.confidence,
+        vendorId: log.vendorId,
+        vendorName: log.vendorName,
+        documentType: log.documentType,
+        location: log.location,
+        extractedFields: log.extractedFields,
+        lineItems: log.lineItems,
+        discrepancies: log.discrepancies,
+        comparisonSummary: log.comparisonSummary,
+    });
+
+    const loadLogs = async (page = currentPage) => {
+        setIsLoadingLogs(true);
+        try {
+            const response = await getReconciliationLogs({ page, limit: ITEMS_PER_PAGE });
+            setLogs(response.items.map(normalizeLog));
+            setTotalItems(response.pagination.total || response.items.length);
+            setTotalPages(response.pagination.totalPages || 1);
+        } catch (error) {
+            setLogs([]);
+            setTotalItems(0);
+            setTotalPages(1);
+            showToast(error instanceof Error ? error.message : 'Failed to load reconciliation logs', 'error');
+        } finally {
+            setIsLoadingLogs(false);
+        }
+    };
+
+    useEffect(() => {
+        loadLogs(currentPage);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentPage]);
+
+    // -- Process button ? OCR fires here, using real selectedVendorId --
+    const handleProcess = async () => {
+        if (!canProcess || !uploadedFile) return;
         setIsProcessing(true);
 
-        setTimeout(() => {
-            // Task 4: Pull vendor products into OCR comparison
-            // If vendor has products, compare OCR items vs contracted prices
-            const hasProducts = selectedVendor && selectedVendor.products && selectedVendor.products.length > 0;
-            const mockProduct = hasProducts ? selectedVendor.products[0] : null;
-
-            // Simulate extracting a billed amount from the invoice
-            // If we have a dummy product, we simulate a variance
-            const billedPrice = mockProduct ? mockProduct.unitPrice + (Math.random() > 0.5 ? 2.50 : 0) : 150;
-            const qty = 3;
-            const totalBilled = billedPrice * qty;
-            const variance = mockProduct ? (billedPrice - mockProduct.unitPrice) * qty : 0;
-
-            const result = {
-                totalBilled,
-                variance,
-                confidence: 85 + Math.floor(Math.random() * 10),
-                ocrStatus: (variance > 0 ? 'Discrepancy' : 'Matched') as ReconciliationStatus,
-            };
+        try {
+            const log = await processReconciliationDocument({
+                vendorId: selectedVendorId,
+                documentType: docType,
+                file: uploadedFile,
+            });
 
             onVendorUpdated?.(selectedVendorId, {
                 vendorId: selectedVendorId,
-                lastInvoice: `$${result.totalBilled.toFixed(2)}`,
-                priceVariance: `$${result.variance.toFixed(2)}`,
-                confidence: result.confidence,
-                status: result.ocrStatus === 'Discrepancy' ? 'Flagged' : 'Active',
-                // Mocking extraction of contact info from the invoice header via OCR (as per PRD)
-                location: '123 Medical Way, San Francisco, CA',
-                contact: 'billing@' + (selectedVendor?.name.toLowerCase().replace(/\s+/g, '') || 'vendor') + '.med',
-                phone: '(555) 012-3456',
-                contractEnd: '2026-12-01',
+                lastInvoice: log.reportedAmount,
+                priceVariance: log.status === 'Discrepancy' ? 'Flagged' : '$0',
+                confidence: log.confidence,
+                status: log.status === 'Discrepancy' ? 'Flagged' : log.status === 'Pending' ? 'Pending' : 'Active',
+                location: log.clinic !== '--' ? log.clinic : undefined,
             });
 
-            // Task 6: Auto-add to Financial Docs
             onDocumentProcessed?.({
-                id: `INV-${Date.now()}`,
-                title: `${selectedVendor?.name || 'Vendor'} Invoice - ${uploadedFile}`,
-                date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-                amount: `$${totalBilled.toFixed(2)}`,
-                status: result.ocrStatus === 'Matched' ? 'Approved' : 'Pending Review',
-                category: 'Pharmacy',
+                id: log.id,
+                title: `${selectedVendor?.name || log.vendorName || 'Vendor'} ${docType === 'invoice' ? 'Invoice' : 'Petty Cash'}`,
+                date: log.recordDate,
+                amount: log.reportedAmount,
+                status: log.status === 'Matched' ? 'Approved' : log.status === 'Discrepancy' ? 'Rejected' : 'Pending Review',
+                category: selectedVendor?.type === 'Pharmacy' ? 'Pharmacy' : 'Services',
                 submitter: 'System (OCR)',
                 vendorId: selectedVendorId,
-                vendorName: selectedVendor?.name,
-                docType: 'Invoice',
-                ocrConfidence: result.confidence
+                vendorName: selectedVendor?.name || log.vendorName,
+                docType: docType === 'invoice' ? 'Invoice' : 'Petty Cash',
+                ocrConfidence: log.confidence,
             });
 
-            setIsProcessing(false);
+            if (log.status === 'Pending') {
+                onApprovalSubmitted?.({
+                    title: `${log.sourceType}: ${log.id}`,
+                    requester: 'System — OCR Engine',
+                    date: log.recordDate,
+                    description: `Reconciliation review required for ${log.vendorName ?? log.clinic}.`,
+                    amount: log.reportedAmount,
+                    vendor: log.vendorName ?? log.clinic,
+                    invoiceRef: log.id,
+                    documentDate: log.recordDate,
+                    totalAmount: log.reportedAmount,
+                    clinicLocation: log.clinic,
+                });
+            }
+
+            await loadLogs(1);
+            setCurrentPage(1);
             setProcessedOnce(true);
-
-            // Push audit event for OCR document processing
-            pushAuditEvent({
-                id: `audit-recon-proc-${Date.now()}`,
-                category: 'Reconciliation',
-                title: 'Document OCR Processed',
-                description: `${docType === 'invoice' ? 'Pharmacy Invoice' : 'Petty Cash Sheet'} for ${selectedVendor?.name ?? 'unknown vendor'} processed via OCR. Status: ${result.ocrStatus}. Confidence: ${result.confidence}%.`,
-                timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-                performedBy: 'System — OCR Engine',
-            });
-
-            // Add new log entry to the Reconciliation Logs table
-            const newLog: ReconciliationLog = {
-                id: `live-${Date.now()}`,
-                status: result.ocrStatus,
-                sourceType: docType === 'invoice' ? 'Invoice' : 'Petty Cash',
-                recordDate: new Date().toISOString().slice(0, 10),
-                reportedAmount: `$${result.totalBilled.toFixed(2)}`,
-                ocrExtracted: `$${result.totalBilled.toFixed(2)}`,
-                confidence: result.confidence,
-                clinic: selectedVendor?.name ?? 'Unknown',
-                certainty: result.confidence,
-                vendorId: selectedVendorId,
-                vendorName: selectedVendor?.name,
-            };
-            setLogs(prev => [newLog, ...prev]);
-        }, 1800);
+            setUploadedFile(null);
+            if (fileRef.current) fileRef.current.value = '';
+            showToast('Document processed successfully.', 'success');
+        } catch (error) {
+            showToast(error instanceof Error ? error.message : 'Failed to process document', 'error');
+        } finally {
+            setIsProcessing(false);
+        }
     };
 
-    // ── Modal handlers ──
-    const handleSubmitApproval = (log: ReconciliationLog, _notes: string) => {
-        const vId = log.vendorId ?? selectedVendorId ?? '1';
-        onVendorUpdated?.(vId, {
-            vendorId: vId,
-            lastInvoice: log.reportedAmount,
-            priceVariance: '$0',
-            confidence: log.certainty,
-            status: 'Active',
-            location: '123 Medical Way, San Francisco, CA',
-            contact: 'admin@precision.med',
-            phone: '(555) 012-3456',
-        });
-        // Update log status in table
-        setLogs(prev => prev.map(l => l.id === log.id ? { ...l, status: 'Matched' as ReconciliationStatus } : l));
-        // Audit trail
-        pushAuditEvent({
-            id: `audit-recon-match-${log.id}-${Date.now()}`,
-            category: 'Reconciliation',
-            title: 'Match Confirmed',
-            description: `${log.sourceType} record for ${log.vendorName ?? log.clinic} (${log.reportedAmount}) verified and matched against EHR ledger.`,
-            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-            performedBy: actorLabel,
-        });
+    // -- Modal handlers --
+    const handleSubmitApproval = async (log: ReconciliationLog, notes: string) => {
+        if (!canReview) {
+            showToast('Only admin roles can confirm matches.', 'error');
+            return false;
+        }
+        try {
+            const updated = await confirmReconciliationMatch(log.id, notes);
+            setLogs(prev => prev.map(l => l.id === log.id ? normalizeLog(updated) : l));
+            setSelectedLog(normalizeLog(updated));
+            showToast('Match confirmed successfully.', 'success');
+            return true;
+        } catch (error) {
+            showToast(error instanceof Error ? error.message : 'Failed to confirm match', 'error');
+            return false;
+        }
     };
 
-    const handleFlagDiscrepancy = (log: ReconciliationLog, _notes: string) => {
-        const vId = log.vendorId ?? selectedVendorId ?? '1';
-        onVendorUpdated?.(vId, {
-            vendorId: vId,
-            lastInvoice: log.reportedAmount,
-            priceVariance: '$0',
-            confidence: log.certainty,
-            status: 'Flagged',
-            location: '123 Medical Way, San Francisco, CA',
-            contact: 'discrepancy@precision.med',
-            phone: '(555) 012-3456',
-        });
-        onApprovalSubmitted?.({
-            title: `${log.sourceType === 'Invoice' ? 'Invoice' : 'Petty Cash'}: INV-${log.id}-${log.recordDate}`,
-            requester: 'System — OCR Engine',
-            date: log.recordDate,
-            description: `1 discrepancy detected in ${log.vendorName ?? log.clinic} document.`,
-            amount: log.reportedAmount,
-            vendor: log.vendorName ?? log.clinic,
-            invoiceRef: `INV-${log.id}-${log.recordDate}`,
-            documentDate: log.recordDate,
-            totalAmount: `USD${parseFloat(log.reportedAmount.replace('$', '')).toFixed(2)}`,
-            clinicLocation: log.clinic,
-        });
-        // Update log status in table
-        setLogs(prev => prev.map(l => l.id === log.id ? { ...l, status: 'Discrepancy' as ReconciliationStatus } : l));
-        // Audit trail
-        pushAuditEvent({
-            id: `audit-recon-disc-${log.id}-${Date.now()}`,
-            category: 'Reconciliation',
-            title: 'Discrepancy Flagged',
-            description: `OCR mismatch detected in ${log.sourceType} for ${log.vendorName ?? log.clinic} (${log.reportedAmount}). Sent for admin review.`,
-            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-            performedBy: actorLabel,
-        });
+    const handleFlagDiscrepancy = async (log: ReconciliationLog, notes: string) => {
+        if (!canReview) {
+            showToast('Only admin roles can flag discrepancies.', 'error');
+            return false;
+        }
+        try {
+            const updated = await flagReconciliationDiscrepancy(log.id, notes);
+            setLogs(prev => prev.map(l => l.id === log.id ? normalizeLog(updated) : l));
+            setSelectedLog(normalizeLog(updated));
+            showToast('Discrepancy flagged successfully.', 'success');
+            return true;
+        } catch (error) {
+            showToast(error instanceof Error ? error.message : 'Failed to flag discrepancy', 'error');
+            return false;
+        }
     };
 
     return (
@@ -552,14 +721,14 @@ export default function ReconciliationView({
             {/* OCR Review Modal */}
             {selectedLog && (
                 <OcrReviewModal
-                    log={selectedLog}
+                    log={isDetailLoading ? { ...selectedLog, reportedAmount: 'Loading...', ocrExtracted: 'Loading...' } : selectedLog}
                     onClose={() => setSelectedLog(null)}
                     onConfirmMatch={handleSubmitApproval}
                     onFlagDiscrepancy={handleFlagDiscrepancy}
                 />
             )}
 
-            {/* ── Page Header ── */}
+            {/* -- Page Header -- */}
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
                 <div>
                     <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#111827', margin: 0 }}>
@@ -570,6 +739,18 @@ export default function ReconciliationView({
                     </p>
                 </div>
                 <button
+                    onClick={async () => {
+                        setIsExporting(true);
+                        try {
+                            const rows = await exportReconciliationLogs();
+                            downloadCsv(rows.map(normalizeLog));
+                            showToast('Reconciliation export downloaded.', 'success');
+                        } catch (error) {
+                            showToast(error instanceof Error ? error.message : 'Failed to export reconciliation logs', 'error');
+                        } finally {
+                            setIsExporting(false);
+                        }
+                    }}
                     style={{
                         display: 'flex', alignItems: 'center', gap: '6px',
                         padding: '9px 18px', borderRadius: '8px',
@@ -581,11 +762,11 @@ export default function ReconciliationView({
                     onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#e5e7eb')}
                 >
                     <Download size={14} color="#6b7280" />
-                    Download Templates
+                    {isExporting ? 'Exporting...' : 'Download Templates'}
                 </button>
             </div>
 
-            {/* ── AI Assistant Banner ── */}
+            {/* -- AI Assistant Banner -- */}
             <div style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 gap: '16px', flexWrap: 'wrap',
@@ -608,6 +789,7 @@ export default function ReconciliationView({
                     </div>
                 </div>
                 <button
+                    onClick={handleStartIntelligentReview}
                     style={{
                         padding: '9px 18px', borderRadius: '8px',
                         border: '1px solid #4db6b6', backgroundColor: 'transparent',
@@ -622,7 +804,7 @@ export default function ReconciliationView({
                 </button>
             </div>
 
-            {/* ── Upload Panel ── */}
+            {/* -- Upload Panel -- */}
             <div style={{
                 backgroundColor: '#fff', border: '1px solid #e5e7eb',
                 borderRadius: '12px', padding: '24px',
@@ -735,7 +917,7 @@ export default function ReconciliationView({
                         {uploadedFile ? (
                             <div style={{ textAlign: 'center' }}>
                                 <p style={{ fontSize: '14px', fontWeight: 600, color: '#4db6b6', margin: 0 }}>
-                                    {uploadedFile}
+                                    {uploadedFile.name}
                                 </p>
                                 <p style={{ fontSize: '12.5px', color: '#9ca3af', margin: '4px 0 0 0' }}>
                                     Click to replace file
@@ -768,7 +950,7 @@ export default function ReconciliationView({
                             backgroundColor: '#e6f7f2', border: '1px solid #b3ead8',
                         }}>
                             <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#0d9e6e' }}>
-                                ✓ OCR processing complete{selectedVendor ? ` — ${selectedVendor.name} updated` : ''}
+                                ? OCR processing complete{selectedVendor ? ` — ${selectedVendor.name} updated` : ''}
                             </span>
                         </div>
                     ) : !isProcessing ? (
@@ -809,7 +991,7 @@ export default function ReconciliationView({
                 </div>
             </div>
 
-            {/* ── Reconciliation Logs Table ── */}
+            {/* -- Reconciliation Logs Table -- */}
             <div style={{ backgroundColor: '#fff', border: '1px solid #e5e7eb', borderRadius: '12px', overflow: 'hidden' }}>
                 <div style={{ padding: '20px 24px 0' }}>
                     <h2 style={{ fontSize: '15px', fontWeight: 600, color: '#111827', margin: 0 }}>
@@ -833,10 +1015,33 @@ export default function ReconciliationView({
                             </tr>
                         </thead>
                         <tbody>
-                            {paginated.map((log, idx) => (
+                            {isLoadingLogs ? (
+                                <tr>
+                                    <td colSpan={8} style={{ padding: '24px 20px', textAlign: 'center', color: '#6b7280' }}>
+                                        <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                                    </td>
+                                </tr>
+                            ) : paginated.length === 0 ? (
+                                <tr>
+                                    <td colSpan={8} style={{ padding: '24px 20px', textAlign: 'center', color: '#9ca3af' }}>
+                                        No reconciliation records found.
+                                    </td>
+                                </tr>
+                            ) : paginated.map((log, idx) => (
                                 <tr
                                     key={log.id}
-                                    onClick={() => setSelectedLog(log)}
+                                    onClick={async () => {
+                                        setSelectedLog(log);
+                                        setIsDetailLoading(true);
+                                        try {
+                                            const detail = await getReconciliationLogById(log.id);
+                                            setSelectedLog(normalizeLog(detail));
+                                        } catch {
+                                            // Keep list data if detail fetch fails.
+                                        } finally {
+                                            setIsDetailLoading(false);
+                                        }
+                                    }}
                                     style={{
                                         borderBottom: idx < paginated.length - 1 ? '1px solid #f3f4f6' : 'none',
                                         cursor: 'pointer', transition: 'background-color 0.12s',
@@ -882,7 +1087,7 @@ export default function ReconciliationView({
                 }}>
                     <span style={{ fontSize: '13px', color: '#6b7280' }}>
                         Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{' '}
-                        {Math.min(currentPage * ITEMS_PER_PAGE, logs.length)} of {logs.length} results
+                        {Math.min(currentPage * ITEMS_PER_PAGE, totalItems)} of {totalItems} results
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <PaginationBtn onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
@@ -914,3 +1119,4 @@ export default function ReconciliationView({
         </div>
     );
 }
+

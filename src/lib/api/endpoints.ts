@@ -19,8 +19,14 @@ export const API_ENDPOINTS = {
         analytics: '/dashboard/analytics',
         charts: '/dashboard/charts',
     },
+    analytics: {
+        kpis: '/analytics/kpis',
+        charts: '/analytics/charts',
+        export: '/analytics/export',
+    },
     vendors: {
         list: '/vendors',
+        all: '/vendors/all',
         detail: (id: string) => `/vendors/${id}`,
         create: '/vendors',
         update: (id: string) => `/vendors/${id}`,
@@ -41,7 +47,10 @@ export const API_ENDPOINTS = {
         list: '/reconciliation',
         detail: (id: string) => `/reconciliation/${id}`,
         process: '/reconciliation/process',
+        confirmMatch: (id: string) => `/reconciliation/${id}/confirm-match`,
+        flagDiscrepancy: (id: string) => `/reconciliation/${id}/flag-discrepancy`,
         export: '/reconciliation/export',
+        stats: '/reconciliation/stats',
     },
     financials: {
         documents: '/financial-documents',
@@ -58,6 +67,11 @@ export const API_ENDPOINTS = {
     },
     auditLogs: {
         list: '/audit-logs',
+    },
+    notifications: {
+        list: '/notifications',
+        read: (id: string) => `/notifications/${id}/read`,
+        readAll: '/notifications/read-all',
     },
     users: {
         list: '/users',

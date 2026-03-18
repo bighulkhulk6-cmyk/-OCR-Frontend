@@ -9,6 +9,11 @@ export const APP_CONFIG = {
     api: {
         baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api',
         timeout: 30000,
+        proxyBypassHeaderName: process.env.NEXT_PUBLIC_API_PROXY_BYPASS_HEADER_NAME || '',
+        proxyBypassHeaderValue: process.env.NEXT_PUBLIC_API_PROXY_BYPASS_HEADER_VALUE || '',
+    },
+    websocket: {
+        baseUrl: process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:5000',
     },
     auth: {
         tokenKey: 'auth_token',

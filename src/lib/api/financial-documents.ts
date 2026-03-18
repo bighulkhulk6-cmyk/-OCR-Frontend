@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '@/constants/config';
 import { store } from '@/store/redux-store';
 import { API_ENDPOINTS } from './endpoints';
+import { buildApiHeaders } from './headers';
 
 type FinancialDocumentStatus = 'pending_review' | 'approved' | 'rejected';
 
@@ -104,10 +105,7 @@ export interface UpdateFinancialDocumentInput {
 
 function getAuthHeaders(includeJson = true): HeadersInit {
     const token = store.getState().auth.token;
-    return {
-        ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
+    return buildApiHeaders(includeJson, token);
 }
 
 async function readJson<T>(response: Response): Promise<ApiEnvelope<T>> {

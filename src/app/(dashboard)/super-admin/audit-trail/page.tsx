@@ -3,17 +3,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, LoaderCircle, Search } from 'lucide-react';
 import { getAuditLogs, type AuditLogItem } from '@/lib/api/audit-logs';
+import { type ActivityCategory } from '@/lib/activity/presenter';
 import { useToast } from '@/providers/ToastProvider';
 
-type AuditCategory = 'Approvals' | 'Vendors' | 'Financial Docs' | 'Settings' | 'Profile' | 'Auth';
+type AuditCategory = ActivityCategory;
 
 const ITEMS_PER_PAGE = 5;
-const CATEGORY_OPTIONS: AuditCategory[] = ['Approvals', 'Vendors', 'Financial Docs', 'Settings', 'Profile', 'Auth'];
+const CATEGORY_OPTIONS: AuditCategory[] = ['Approvals', 'Vendors', 'Financial Docs', 'Reconciliation', 'Settings', 'Profile', 'Auth'];
 
 const categoryColor: Record<AuditCategory, string> = {
     Approvals: '#4db6b6',
     Vendors: '#f59e0b',
     'Financial Docs': '#3b82f6',
+    Reconciliation: '#ec4899',
     Settings: '#6b7280',
     Profile: '#7c6ef5',
     Auth: '#0d9e6e',
@@ -122,9 +124,15 @@ export default function SuperAdminAuditTrail() {
                 page: currentPage,
                 limit: ITEMS_PER_PAGE,
                 search: search.trim() || undefined,
-                category: activeCategory,
+                category: activeCategory === 'Reconciliation' ? undefined : activeCategory,
             });
-            setEntries(response.items);
+            const visibleEntries =
+                activeCategory === 'Reconciliation'
+                    ? response.items.filter((item) => item.category === 'Reconciliation')
+                    : activeCategory === 'Settings'
+                        ? response.items.filter((item) => item.category === 'Settings')
+                        : response.items;
+            setEntries(visibleEntries);
             setPagination(response.pagination);
         } catch (error) {
             setEntries([]);
@@ -136,6 +144,15 @@ export default function SuperAdminAuditTrail() {
 
     useEffect(() => {
         void loadAuditLogs();
+    }, [loadAuditLogs]);
+
+    useEffect(() => {
+        const handleRealtimeAudit = () => {
+            void loadAuditLogs();
+        };
+
+        window.addEventListener('app:audit-log-created', handleRealtimeAudit);
+        return () => window.removeEventListener('app:audit-log-created', handleRealtimeAudit);
     }, [loadAuditLogs]);
 
     const handleSearch = (value: string) => {

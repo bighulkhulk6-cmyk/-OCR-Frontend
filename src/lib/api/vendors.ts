@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '@/constants/config';
 import { store } from '@/store/redux-store';
 import { API_ENDPOINTS } from './endpoints';
+import { buildApiHeaders } from './headers';
 
 const AVATAR_COLORS = ['#c084fc', '#f9a8d4', '#86efac', '#93c5fd', '#fca5a5', '#d8b4fe', '#fda4af', '#4db6b6'];
 
@@ -110,10 +111,7 @@ export interface VendorProductInput {
 
 function getAuthHeaders(includeJson = true): HeadersInit {
     const token = store.getState().auth.token;
-    return {
-        ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
+    return buildApiHeaders(includeJson, token);
 }
 
 async function readJson<T>(response: Response): Promise<ApiEnvelope<T>> {
@@ -204,7 +202,7 @@ export function normalizeVendor(vendor: BackendVendor, index = 0): VendorApiMode
 }
 
 export async function getVendors() {
-    const response = await fetch(`${APP_CONFIG.api.baseUrl}${API_ENDPOINTS.vendors.list}`, {
+    const response = await fetch(`${APP_CONFIG.api.baseUrl}${API_ENDPOINTS.vendors.all}`, {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',

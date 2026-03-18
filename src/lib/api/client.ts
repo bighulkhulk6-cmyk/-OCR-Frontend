@@ -4,6 +4,7 @@
 
 import { APP_CONFIG } from '@/constants/config';
 import { normalizeUser } from '@/lib/auth/session';
+import { buildApiHeaders } from '@/lib/api/headers';
 import { clearAuthState, setSession } from '@/store/auth-slice';
 import { store } from '@/store/redux-store';
 import type { ApiResponse } from '@/types/api';
@@ -18,16 +19,8 @@ class ApiClient {
     }
 
     private async getHeaders(): Promise<HeadersInit> {
-        const headers: HeadersInit = {
-            'Content-Type': 'application/json',
-        };
-
         const token = store.getState().auth.token;
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-
-        return headers;
+        return buildApiHeaders(true, token);
     }
 
     private async request<T>(
@@ -92,7 +85,7 @@ class ApiClient {
                 method: 'POST',
                 credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
+                    ...buildApiHeaders(),
                 },
             });
 

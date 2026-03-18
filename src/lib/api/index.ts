@@ -10,3 +10,6 @@ export * from './vendors';
 export * from './financial-documents';
 export * from './approvals';
 export * from './audit-logs';
+export * from './notifications';
+export * from './analytics';
+export * from './reconciliation';

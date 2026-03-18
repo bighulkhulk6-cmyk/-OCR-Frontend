@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import type { LoginCredentials, SignupCredentials, User } from '@/types/auth';
 import { APP_CONFIG } from '@/constants/config';
 import { normalizeUser, syncAuthCookies, type BackendAuthUser } from '@/lib/auth/session';
+import { buildApiHeaders } from '@/lib/api/headers';
 
 interface AuthState {
     user: User | null;
@@ -55,9 +56,7 @@ async function getProfileSnapshot(accessToken: string): Promise<BackendAuthUser 
         const response = await fetch(`${APP_CONFIG.api.baseUrl}/auth/profile`, {
             method: 'GET',
             credentials: 'include',
-            headers: {
-                Authorization: `Bearer ${accessToken}`,
-            },
+            headers: buildApiHeaders(false, accessToken),
         });
 
         if (!response.ok) return null;
@@ -105,9 +104,7 @@ export const loginUser = createAsyncThunk(
         const response = await fetch(`${APP_CONFIG.api.baseUrl}/auth/login`, {
             method: 'POST',
             credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: buildApiHeaders(),
             body: JSON.stringify(credentials),
         });
 
@@ -138,9 +135,7 @@ export const signupUser = createAsyncThunk(
         const response = await fetch(`${APP_CONFIG.api.baseUrl}/auth/register`, {
             method: 'POST',
             credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: buildApiHeaders(),
             body: JSON.stringify({
                 fullName: credentials.name,
                 email: credentials.email,
@@ -172,9 +167,7 @@ export const bootstrapAuth = createAsyncThunk(
         const response = await fetch(`${APP_CONFIG.api.baseUrl}/auth/refresh-token`, {
             method: 'POST',
             credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: buildApiHeaders(),
         });
 
         const payload = await parseJsonSafe<RefreshResponse>(response);
@@ -204,9 +197,7 @@ export const logoutUser = createAsyncThunk('auth/logoutUser', async (_, { getSta
         await fetch(`${APP_CONFIG.api.baseUrl}/auth/logout`, {
             method: 'POST',
             credentials: 'include',
-            headers: {
-                ...(state.auth.token ? { Authorization: `Bearer ${state.auth.token}` } : {}),
-            },
+            headers: buildApiHeaders(false, state.auth.token),
         });
     } finally {
         syncAuthCookies({ isAuthenticated: false, role: null });

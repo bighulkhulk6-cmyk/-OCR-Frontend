@@ -9,6 +9,7 @@ import { AuthProvider } from './AuthProvider';
 import { QueryProvider } from './QueryProvider';
 import { ReduxProvider } from './ReduxProvider';
 import { ToastProvider } from './ToastProvider';
+import { NotificationProvider } from './NotificationProvider';
 
 export function Providers({ children }: { children: React.ReactNode }) {
     return (
@@ -16,9 +17,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
             <QueryProvider>
                 <ToastProvider>
                     <AuthProvider>
-                        <ThemeProvider>
-                            {children}
-                        </ThemeProvider>
+                        <NotificationProvider>
+                            <ThemeProvider>
+                                {children}
+                            </ThemeProvider>
+                        </NotificationProvider>
                     </AuthProvider>
                 </ToastProvider>
             </QueryProvider>

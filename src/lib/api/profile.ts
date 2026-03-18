@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '@/constants/config';
 import { store } from '@/store/redux-store';
 import { API_ENDPOINTS } from './endpoints';
+import { buildApiHeaders } from './headers';
 
 export interface UserProfileData {
     _id: string;
@@ -41,11 +42,7 @@ export async function getUserProfile() {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
-        headers: token
-            ? {
-                Authorization: `Bearer ${token}`,
-            }
-            : undefined,
+        headers: buildApiHeaders(false, token),
     });
 
     const result = (await response.json()) as ProfileApiResponse;
@@ -83,11 +80,7 @@ export async function updateUserProfile(payload: UpdateUserProfileInput) {
     const response = await fetch(`${APP_CONFIG.api.baseUrl}${API_ENDPOINTS.auth.session}`, {
         method: 'PUT',
         credentials: 'include',
-        headers: token
-            ? {
-                Authorization: `Bearer ${token}`,
-            }
-            : undefined,
+        headers: buildApiHeaders(false, token),
         body: formData,
     });
 
@@ -114,10 +107,7 @@ export async function changeUserPassword(payload: {
         method: 'POST',
         credentials: 'include',
         headers: {
-            'Content-Type': 'application/json',
-            ...(store.getState().auth.token
-                ? { Authorization: `Bearer ${store.getState().auth.token}` }
-                : {}),
+            ...buildApiHeaders(true, store.getState().auth.token),
         },
         body: JSON.stringify(payload),
     });

@@ -1,6 +1,8 @@
 import { APP_CONFIG } from '@/constants/config';
+import { inferActivityCategory, presentActivityText, type ActivityCategory } from '@/lib/activity/presenter';
 import { store } from '@/store/redux-store';
 import { API_ENDPOINTS } from './endpoints';
+import { buildApiHeaders } from './headers';
 
 interface ApiEnvelope<T> {
     success: boolean;
@@ -31,7 +33,7 @@ interface BackendAuditLogList {
 
 export interface AuditLogItem {
     id: string;
-    category: string;
+    category: ActivityCategory;
     title: string;
     description: string;
     timestamp: string;
@@ -50,10 +52,7 @@ export interface AuditLogListResponse {
 
 function getAuthHeaders(includeJson = true): HeadersInit {
     const token = store.getState().auth.token;
-    return {
-        ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
+    return buildApiHeaders(includeJson, token);
 }
 
 async function readJson<T>(response: Response): Promise<ApiEnvelope<T>> {
@@ -74,11 +73,22 @@ function formatTimestamp(value?: string) {
 }
 
 function normalizeAuditItem(item: BackendAuditLog): AuditLogItem {
+    const presentation = presentActivityText({
+        title: item.title,
+        description: item.description,
+        actorName: item.actorName,
+    });
+    const category = inferActivityCategory({
+        category: item.category,
+        title: item.title,
+        description: item.description,
+    });
+
     return {
         id: item._id || '',
-        category: item.category || 'Settings',
-        title: item.title || '',
-        description: item.description || '',
+        category,
+        title: presentation.title,
+        description: presentation.description,
         timestamp: formatTimestamp(item.createdAt),
         performedBy: item.actorName || item.actorRole || '--',
     };
