@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import {
     AreaChart, Area, XAxis, YAxis, Tooltip,
     ResponsiveContainer,
@@ -168,15 +168,16 @@ interface AnalyticsViewProps {
     role: AnalyticsRole;
 }
 
-function tooltipFormatter(value: number | string, name: string): [string, string] {
+const tooltipFormatter: NonNullable<ComponentProps<typeof Tooltip>['formatter']> = (value, name) => {
     const normalizedValue = typeof value === 'number' ? value : Number(value || 0);
     return [
         `$${normalizedValue.toLocaleString()}`,
         name === 'revenue' ? 'Revenue' : 'Leakage',
     ];
-}
+};
 
-export default function AnalyticsView({ role }: AnalyticsViewProps) {
+export default function AnalyticsView(props: AnalyticsViewProps) {
+    void props.role;
     const { showToast } = useToast();
     const [period, setPeriod] = useState('Last 30 Days');
     const [isPeriodOpen, setIsPeriodOpen] = useState(false);

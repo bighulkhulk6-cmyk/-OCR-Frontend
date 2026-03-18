@@ -595,6 +595,39 @@ export default function ReconciliationView({
         comparisonSummary: log.comparisonSummary,
     });
 
+    const downloadCsv = (rows: ReconciliationLog[]) => {
+        const headers = ['Record ID', 'Status', 'Source Type', 'Record Date', 'Reported Amount', 'OCR Extracted', 'Confidence', 'Clinic', 'Vendor'];
+        const values = rows.map((row) => [
+            row.id,
+            row.status,
+            row.sourceType,
+            row.recordDate,
+            row.reportedAmount,
+            row.ocrExtracted,
+            `${row.confidence}%`,
+            row.clinic,
+            row.vendorName || '--',
+        ]);
+
+        const csv = [headers, ...values]
+            .map((line) =>
+                line
+                    .map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`)
+                    .join(',')
+            )
+            .join('\n');
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'reconciliation_export.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    };
+
     const loadLogs = async (page = currentPage) => {
         setIsLoadingLogs(true);
         try {
