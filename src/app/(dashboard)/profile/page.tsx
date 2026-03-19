@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-    Camera, Check, Eye, EyeOff,
+    Camera, Eye, EyeOff,
     Shield, User, Mail, Phone, MapPin, Building2, X,
 } from 'lucide-react';
+import { changeUserPassword, getUserProfile, updateUserProfile } from '@/lib/api';
+import { useToast } from '@/providers/ToastProvider';
 import { useAuthStore } from '@/store/auth-store';
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -32,25 +34,6 @@ const focusOut = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =
 };
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
-
-function Toast({ message, visible }: { message: string; visible: boolean }) {
-    return (
-        <div style={{
-            position: 'fixed', bottom: '28px', right: '28px', zIndex: 200,
-            display: 'flex', alignItems: 'center', gap: '10px',
-            padding: '12px 18px', borderRadius: '10px',
-            backgroundColor: '#e6f7f2', border: '1px solid #b3ead8',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.10)',
-            fontSize: '13.5px', fontWeight: 500, color: '#0d9e6e',
-            transition: 'opacity 0.3s, transform 0.3s',
-            opacity: visible ? 1 : 0,
-            transform: visible ? 'translateY(0)' : 'translateY(12px)',
-            pointerEvents: 'none',
-        }}>
-            <Check size={16} color="#0d9e6e" /> {message}
-        </div>
-    );
-}
 
 // ─── Toggle ───────────────────────────────────────────────────────────────────
 
@@ -82,30 +65,53 @@ function SectionCard({ title, icon, children }: {
 export default function MyProfilePage() {
     // ── Read auth store ──────────────────────────────────────────────────────
     const { user, updateUser } = useAuthStore() as {
-        user: { name: string; email: string; role: string; [key: string]: unknown } | null;
-        updateUser?: (data: Partial<{ name: string; email: string; role: string }>) => void;
-        logout?: () => void;
+        user: {
+            name: string;
+            email: string;
+            role: string;
+            avatar?: string;
+            phoneNumber?: string;
+            location?: string;
+            department?: string;
+            bio?: string;
+            [key: string]: unknown;
+        } | null;
+        updateUser?: (data: Partial<{
+            name: string;
+            email: string;
+            role: string;
+            avatar?: string;
+            phoneNumber?: string;
+            location?: string;
+            department?: string;
+            bio?: string;
+        }>) => void;
     };
+    const { showToast } = useToast();
 
     const fileRef = useRef<HTMLInputElement>(null);
+    const hasLoadedProfile = useRef(false);
 
     // ── Local state seeded from auth store ───────────────────────────────────
-    const [avatarSrc,  setAvatarSrc]  = useState<string | null>(null);
+    const [avatarSrc,  setAvatarSrc]  = useState<string | null>(user?.avatar ?? null);
+    const [avatarFile, setAvatarFile] = useState<File | null>(null);
     const [avatarDrag, setAvatarDrag] = useState(false);
     const [tab, setTab]               = useState<'profile' | 'security'>('profile');
+    const [isProfileSaving, setIsProfileSaving] = useState(false);
 
     // Split name into first / last
-    const nameParts = (user?.name ?? 'Guest User').split(' ');
+    const authDisplayName = user?.name?.trim() || 'Guest User';
+    const nameParts = authDisplayName.split(' ');
     const initFirst = nameParts[0] ?? '';
     const initLast  = nameParts.slice(1).join(' ') ?? '';
 
     const [firstName,   setFirstName]   = useState(initFirst);
     const [lastName,    setLastName]     = useState(initLast);
     const [email,       setEmail]        = useState(user?.email ?? '');
-    const [phone,       setPhone]        = useState((user as { phone?: string })?.phone ?? '+1 (555) 000-0000');
-    const [location,    setLocation]     = useState((user as { location?: string })?.location ?? 'New York, NY');
-    const [department,  setDepartment]   = useState((user as { department?: string })?.department ?? 'Clinical Operations');
-    const [bio,         setBio]          = useState((user as { bio?: string })?.bio ?? '');
+    const [phone,       setPhone]        = useState(user?.phoneNumber ?? '+1 (555) 000-0000');
+    const [location,    setLocation]     = useState(user?.location ?? 'New York, NY');
+    const [department,  setDepartment]   = useState(user?.department ?? 'Clinical Operations');
+    const [bio,         setBio]          = useState(user?.bio ?? '');
 
     // Security
     const [currentPw,   setCurrentPw]   = useState('');
@@ -113,43 +119,181 @@ export default function MyProfilePage() {
     const [confirmPw,    setConfirmPw]   = useState('');
     const [showPw, setShowPw] = useState({ current: false, new: false, confirm: false });
     const [pwError, setPwError] = useState('');
-
-    // Toast
-    const [toast, setToast] = useState({ visible: false, message: '' });
-    const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const showToast = (msg: string) => {
-        if (toastTimer.current) clearTimeout(toastTimer.current);
-        setToast({ visible: true, message: msg });
-        toastTimer.current = setTimeout(() => setToast((t) => ({ ...t, visible: false })), 3000);
-    };
+    const [isPasswordSaving, setIsPasswordSaving] = useState(false);
+    const initialProfileRef = useRef({
+        firstName: initFirst,
+        lastName: initLast,
+        email: user?.email ?? '',
+        phoneNumber: user?.phoneNumber ?? '',
+        location: user?.location ?? '',
+        department: user?.department ?? '',
+        bio: user?.bio ?? '',
+        profilePic: user?.avatar ?? null,
+    });
 
     // Avatar
     const handleAvatarFile = (file: File) => {
         if (!file.type.startsWith('image/')) return;
+        setAvatarFile(file);
         const reader = new FileReader();
         reader.onload = (e) => setAvatarSrc(e.target?.result as string);
         reader.readAsDataURL(file);
     };
 
+    useEffect(() => {
+        if (!user?.email) return;
+        if (hasLoadedProfile.current) return;
+        hasLoadedProfile.current = true;
+
+        let isActive = true;
+
+        const loadProfile = async () => {
+            try {
+                const profile = await getUserProfile();
+                if (!isActive) return;
+
+                const fallbackParts = authDisplayName.split(' ');
+                const resolvedFirstName = profile.firstName || fallbackParts[0] || '';
+                const resolvedLastName = profile.lastName || fallbackParts.slice(1).join(' ') || '';
+                const resolvedFullName =
+                    profile.fullName ||
+                    `${resolvedFirstName} ${resolvedLastName}`.trim() ||
+                    authDisplayName;
+
+                setFirstName(resolvedFirstName);
+                setLastName(resolvedLastName);
+                setEmail(profile.email || user?.email || '');
+                setPhone(profile.phoneNumber || '');
+                setLocation(profile.location || '');
+                setDepartment(profile.department || '');
+                setBio(profile.bio || '');
+                setAvatarSrc(profile.profilePic || user?.avatar || null);
+                setAvatarFile(null);
+                initialProfileRef.current = {
+                    firstName: resolvedFirstName,
+                    lastName: resolvedLastName,
+                    email: profile.email || user?.email || '',
+                    phoneNumber: profile.phoneNumber || '',
+                    location: profile.location || '',
+                    department: profile.department || '',
+                    bio: profile.bio || '',
+                    profilePic: profile.profilePic || user?.avatar || null,
+                };
+
+                updateUser?.({
+                    name: resolvedFullName,
+                    email: profile.email || user?.email || '',
+                    avatar: profile.profilePic || user?.avatar || undefined,
+                });
+            } catch (error) {
+                showToast(
+                    error instanceof Error ? error.message : 'Failed to load profile.',
+                    'error'
+                );
+            }
+        };
+
+        void loadProfile();
+
+        return () => {
+            isActive = false;
+        };
+    }, [authDisplayName, showToast, updateUser, user?.avatar, user?.email]);
+
     // Initials for display
     const displayInitials = ((firstName[0] ?? '') + (lastName[0] ?? '')).toUpperCase() || 'U';
-    const displayName     = `${firstName} ${lastName}`.trim();
+    const displayName     = `${firstName} ${lastName}`.trim() || authDisplayName;
     const displayRole     = user?.role ?? 'User';
 
     // Save profile
-    const handleSaveProfile = () => {
-        updateUser?.({ name: displayName, email });
-        showToast('Profile updated successfully');
+    const handleSaveProfile = async () => {
+        const trimmedFirstName = firstName.trim();
+        const trimmedLastName = lastName.trim();
+        const trimmedEmail = email.trim();
+        const trimmedPhone = phone.trim();
+        const trimmedLocation = location.trim();
+        const trimmedDepartment = department.trim();
+        const trimmedBio = bio.trim();
+
+        const updatePayload: Parameters<typeof updateUserProfile>[0] = {};
+
+        if (trimmedFirstName !== initialProfileRef.current.firstName) updatePayload.firstName = trimmedFirstName;
+        if (trimmedLastName !== initialProfileRef.current.lastName) updatePayload.lastName = trimmedLastName;
+        if (trimmedEmail !== initialProfileRef.current.email) updatePayload.email = trimmedEmail;
+        if (trimmedPhone !== initialProfileRef.current.phoneNumber) updatePayload.phoneNumber = trimmedPhone;
+        if (trimmedLocation !== initialProfileRef.current.location) updatePayload.location = trimmedLocation;
+        if (trimmedDepartment !== initialProfileRef.current.department) updatePayload.department = trimmedDepartment;
+        if (trimmedBio !== initialProfileRef.current.bio) updatePayload.bio = trimmedBio;
+        if (avatarFile) updatePayload.profilePhoto = avatarFile;
+
+        if (Object.keys(updatePayload).length === 0) {
+            showToast('No profile changes to save.', 'info');
+            return;
+        }
+
+        setIsProfileSaving(true);
+
+        try {
+            const profile = await updateUserProfile(updatePayload);
+
+            setAvatarSrc(profile.profilePic || null);
+            setAvatarFile(null);
+            initialProfileRef.current = {
+                firstName: profile.firstName || trimmedFirstName,
+                lastName: profile.lastName || trimmedLastName,
+                email: profile.email || trimmedEmail,
+                phoneNumber: profile.phoneNumber || trimmedPhone,
+                location: profile.location || trimmedLocation,
+                department: profile.department || trimmedDepartment,
+                bio: profile.bio || trimmedBio,
+                profilePic: profile.profilePic || null,
+            };
+            updateUser?.({
+                name: profile.fullName || `${profile.firstName} ${profile.lastName}`.trim(),
+                email: profile.email,
+                avatar: profile.profilePic || undefined,
+            });
+            showToast('Profile updated successfully', 'success');
+        } catch (error) {
+            showToast(
+                error instanceof Error ? error.message : 'Failed to update profile.',
+                'error'
+            );
+        } finally {
+            setIsProfileSaving(false);
+        }
     };
 
     // Save password
     const handleSavePassword = () => {
-        setPwError('');
-        if (!currentPw)              return setPwError('Current password is required.');
-        if (newPw.length < 8)        return setPwError('New password must be at least 8 characters.');
-        if (newPw !== confirmPw)      return setPwError('Passwords do not match.');
-        setCurrentPw(''); setNewPw(''); setConfirmPw('');
-        showToast('Password updated successfully');
+        const savePassword = async () => {
+            setPwError('');
+            if (!currentPw) return setPwError('Current password is required.');
+            if (newPw.length < 8) return setPwError('New password must be at least 8 characters.');
+            if (newPw !== confirmPw) return setPwError('Passwords do not match.');
+
+            setIsPasswordSaving(true);
+            try {
+                await changeUserPassword({
+                    currentPassword: currentPw,
+                    newPassword: newPw,
+                    confirmPassword: confirmPw,
+                });
+                setCurrentPw('');
+                setNewPw('');
+                setConfirmPw('');
+                showToast('Password updated successfully', 'success');
+            } catch (error) {
+                const message =
+                    error instanceof Error ? error.message : 'Failed to update password.';
+                setPwError(message);
+                showToast(message, 'error');
+            } finally {
+                setIsPasswordSaving(false);
+            }
+        };
+
+        void savePassword();
     };
 
     // Password strength
@@ -165,7 +309,6 @@ export default function MyProfilePage() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
 
-            <Toast message={toast.message} visible={toast.visible} />
 
             {/* ── Page Header ── */}
             <div>
@@ -195,7 +338,7 @@ export default function MyProfilePage() {
                             cursor: 'pointer', overflow: 'hidden',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             transition: 'border-color 0.15s',
-                            backgroundImage: avatarSrc ? `url(${avatarSrc})` : 'none',
+                            backgroundImage: avatarSrc ? `url("${avatarSrc}")` : 'none',
                             backgroundSize: 'cover', backgroundPosition: 'center',
                         }}
                     >
@@ -258,7 +401,10 @@ export default function MyProfilePage() {
                 {/* Remove photo */}
                 {avatarSrc && (
                     <button
-                        onClick={() => setAvatarSrc(null)}
+                        onClick={() => {
+                            setAvatarSrc(null);
+                            setAvatarFile(null);
+                        }}
                         style={{
                             display: 'flex', alignItems: 'center', gap: '6px',
                             padding: '7px 14px', borderRadius: '8px',
@@ -374,16 +520,19 @@ export default function MyProfilePage() {
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                         <button
                             onClick={handleSaveProfile}
+                            disabled={isProfileSaving}
                             style={{
                                 padding: '10px 26px', borderRadius: '8px',
                                 border: 'none', backgroundColor: '#4db6b6',
                                 fontSize: '14px', fontWeight: 600, color: '#fff',
-                                cursor: 'pointer', transition: 'background-color 0.15s',
+                                cursor: isProfileSaving ? 'not-allowed' : 'pointer',
+                                opacity: isProfileSaving ? 0.7 : 1,
+                                transition: 'background-color 0.15s',
                             }}
-                            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
-                            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
+                            onMouseEnter={(e) => { if (!isProfileSaving) e.currentTarget.style.backgroundColor = '#3da5a5'; }}
+                            onMouseLeave={(e) => { if (!isProfileSaving) e.currentTarget.style.backgroundColor = '#4db6b6'; }}
                         >
-                            Save Profile
+                            {isProfileSaving ? 'Saving...' : 'Save Profile'}
                         </button>
                     </div>
                 </SectionCard>
@@ -470,16 +619,19 @@ export default function MyProfilePage() {
                         <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
                             <button
                                 onClick={handleSavePassword}
+                                disabled={isPasswordSaving}
                                 style={{
                                     padding: '10px 26px', borderRadius: '8px',
                                     border: 'none', backgroundColor: '#4db6b6',
                                     fontSize: '14px', fontWeight: 600, color: '#fff',
-                                    cursor: 'pointer', transition: 'background-color 0.15s',
+                                    cursor: isPasswordSaving ? 'not-allowed' : 'pointer',
+                                    opacity: isPasswordSaving ? 0.7 : 1,
+                                    transition: 'background-color 0.15s',
                                 }}
-                                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
-                                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
+                                onMouseEnter={(e) => { if (!isPasswordSaving) e.currentTarget.style.backgroundColor = '#3da5a5'; }}
+                                onMouseLeave={(e) => { if (!isPasswordSaving) e.currentTarget.style.backgroundColor = '#4db6b6'; }}
                             >
-                                Update Password
+                                {isPasswordSaving ? 'Updating...' : 'Update Password'}
                             </button>
                         </div>
                     </div>

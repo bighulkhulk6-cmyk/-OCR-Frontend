@@ -9,7 +9,11 @@ export function proxy(request: NextRequest) {
     const userRole = request.cookies.get('user-role')?.value;
 
     // 2. Define public and auth routes
-    const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/signup') || pathname.startsWith('/select-role');
+    const isAuthRoute =
+        pathname.startsWith('/login') ||
+        pathname.startsWith('/signup') ||
+        pathname.startsWith('/forgot-password') ||
+        pathname.startsWith('/select-role');
     const isPublicRoute = pathname === '/' || isAuthRoute;
 
     // 3. Allow static assets, API routes, and public files (images, etc.)

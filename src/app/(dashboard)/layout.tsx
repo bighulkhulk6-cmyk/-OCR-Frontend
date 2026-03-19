@@ -8,6 +8,8 @@ import {
     CheckSquare, Clock, Settings, ChevronDown, Menu,
     Bell, Search, LogOut, User,
 } from 'lucide-react';
+import { useNotifications } from '@/providers/NotificationProvider';
+import { useToast } from '@/providers/ToastProvider';
 import { useAuthStore } from '@/store/auth-store';
 import { DashboardProvider } from '@/Context/dashboard-context';
 
@@ -60,7 +62,10 @@ function formatRole(role: string): string {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
+    const { showToast } = useToast();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [notificationOpen, setNotificationOpen] = useState(false);
+    const notificationRef = useRef<HTMLDivElement>(null);
 
     // ── User dropdown state ──
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -68,6 +73,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     // ── Auth store ──
     const { user, logout, isAuthenticated } = useAuthStore();
+    const {
+        notifications,
+        unreadCount,
+        isLoading: notificationsLoading,
+        activeFilter: notificationFilter,
+        setActiveFilter: setNotificationFilter,
+        markAsRead,
+        markAllAsRead,
+    } = useNotifications();
 
     // Derived display values
     const displayName = user?.name ?? '';
@@ -79,6 +93,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const roleNavItems = user ? (NAV_CONFIG[user.role] || []) : [];
 
     // close mobile sidebar on route change
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => setMobileOpen(false), [pathname]);
 
     // Role-based route protection (secondary guard)
@@ -107,9 +122,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
                 setDropdownOpen(false);
             }
+            if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
+                setNotificationOpen(false);
+            }
         }
         function handleEscape(event: KeyboardEvent) {
-            if (event.key === 'Escape') setDropdownOpen(false);
+            if (event.key === 'Escape') {
+                setDropdownOpen(false);
+                setNotificationOpen(false);
+            }
         }
         document.addEventListener('mousedown', handleClickOutside);
         document.addEventListener('keydown', handleEscape);
@@ -120,11 +141,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }, []);
 
     // ── Logout handler ──
-    const handleLogout = () => {
+    const handleLogout = async () => {
         setDropdownOpen(false);
-        logout();
-        router.push('/');
+        setNotificationOpen(false);
+        await logout();
+        showToast('Signed out successfully', 'success');
+        if (typeof window !== 'undefined') {
+            window.location.replace('/login');
+            return;
+        }
+        router.replace('/login');
+        router.refresh();
     };
+
+    useEffect(() => {
+        if (!isAuthenticated || !user) {
+            if (typeof window !== 'undefined') {
+                window.location.replace('/login');
+                return;
+            }
+            router.replace('/login');
+        }
+    }, [isAuthenticated, router, user]);
 
     if (!isAuthenticated || !user) {
         return null;
@@ -306,30 +344,146 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
 
                             {/* Notification bell */}
-                            <button
-                                style={{
-                                    position: 'relative',
-                                    padding: '8px',
-                                    border: 'none',
-                                    backgroundColor: 'transparent',
-                                    cursor: 'pointer',
-                                    color: '#6b7280',
-                                    flexShrink: 0,
-                                }}
-                                aria-label="Notifications"
-                            >
-                                <Bell size={20} />
-                                <span
+                            <div ref={notificationRef} style={{ position: 'relative' }}>
+                                <button
+                                    onClick={() => setNotificationOpen((prev) => !prev)}
                                     style={{
-                                        position: 'absolute',
-                                        top: '6px', right: '6px',
-                                        width: '8px', height: '8px',
-                                        borderRadius: '50%',
-                                        backgroundColor: '#4db6b6',
-                                        border: '2px solid #fff',
+                                        position: 'relative',
+                                        padding: '8px',
+                                        border: 'none',
+                                        backgroundColor: notificationOpen ? '#f3f4f6' : 'transparent',
+                                        cursor: 'pointer',
+                                        color: '#6b7280',
+                                        flexShrink: 0,
+                                        borderRadius: '10px',
                                     }}
-                                />
-                            </button>
+                                    aria-label="Notifications"
+                                >
+                                    <Bell size={20} />
+                                    {unreadCount > 0 && (
+                                        <span
+                                            style={{
+                                                position: 'absolute',
+                                                top: '2px',
+                                                right: '2px',
+                                                minWidth: '17px',
+                                                height: '17px',
+                                                borderRadius: '999px',
+                                                backgroundColor: '#4db6b6',
+                                                border: '2px solid #fff',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                padding: '0 4px',
+                                                color: '#fff',
+                                                fontSize: '10px',
+                                                fontWeight: 700,
+                                            }}
+                                        >
+                                            {unreadCount > 9 ? '9+' : unreadCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                {notificationOpen && (
+                                    <div
+                                        style={{
+                                            position: 'absolute',
+                                            top: 'calc(100% + 8px)',
+                                            right: 0,
+                                            width: '360px',
+                                            maxWidth: 'calc(100vw - 24px)',
+                                            backgroundColor: '#fff',
+                                            border: '1px solid #e5e7eb',
+                                            borderRadius: '14px',
+                                            boxShadow: '0 8px 24px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.06)',
+                                            overflow: 'hidden',
+                                            zIndex: 110,
+                                        }}
+                                    >
+                                        <div style={{ padding: '14px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                                            <div>
+                                                <div style={{ fontSize: '14px', fontWeight: 700, color: '#111827' }}>Notifications</div>
+                                                <div style={{ fontSize: '12px', color: '#6b7280' }}>{unreadCount} unread</div>
+                                            </div>
+                                            <button
+                                                onClick={() => void markAllAsRead()}
+                                                style={{
+                                                    border: 'none',
+                                                    background: 'none',
+                                                    color: '#4db6b6',
+                                                    fontSize: '12.5px',
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                Mark all read
+                                            </button>
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: '8px', padding: '12px 16px', borderBottom: '1px solid #f3f4f6' }}>
+                                            {(['all', 'unread', 'read'] as const).map((filter) => (
+                                                <button
+                                                    key={filter}
+                                                    onClick={() => setNotificationFilter(filter)}
+                                                    style={{
+                                                        border: `1px solid ${notificationFilter === filter ? '#4db6b6' : '#e5e7eb'}`,
+                                                        backgroundColor: notificationFilter === filter ? '#e6f7f7' : '#fff',
+                                                        color: notificationFilter === filter ? '#4db6b6' : '#6b7280',
+                                                        borderRadius: '999px',
+                                                        padding: '5px 12px',
+                                                        fontSize: '12px',
+                                                        fontWeight: 600,
+                                                        cursor: 'pointer',
+                                                        textTransform: 'capitalize',
+                                                    }}
+                                                >
+                                                    {filter}
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div style={{ maxHeight: '420px', overflowY: 'auto' }}>
+                                            {notificationsLoading ? (
+                                                <div style={{ padding: '18px 16px', fontSize: '13px', color: '#6b7280' }}>Loading notifications...</div>
+                                            ) : notifications.length === 0 ? (
+                                                <div style={{ padding: '18px 16px', fontSize: '13px', color: '#9ca3af' }}>No notifications found.</div>
+                                            ) : (
+                                                notifications.map((notification) => (
+                                                    <button
+                                                        key={notification.id}
+                                                        onClick={() => void markAsRead(notification.id)}
+                                                        style={{
+                                                            width: '100%',
+                                                            border: 'none',
+                                                            background: notification.isRead ? '#fff' : '#f8fdfd',
+                                                            borderBottom: '1px solid #f3f4f6',
+                                                            padding: '14px 16px',
+                                                            textAlign: 'left',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
+                                                            <span style={{ fontSize: '12px', fontWeight: 700, color: '#4db6b6' }}>{notification.category}</span>
+                                                            <span style={{ fontSize: '11px', color: '#9ca3af' }}>{notification.timestampLabel}</span>
+                                                        </div>
+                                                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#111827', marginBottom: '4px' }}>{notification.title || '--'}</div>
+                                                        <div style={{ fontSize: '12.5px', color: '#6b7280', lineHeight: 1.5 }}>{notification.description || '--'}</div>
+                                                        {(notification.actorName || notification.actorRole) && (
+                                                            <div style={{ marginTop: '6px', fontSize: '11.5px', color: '#4b5563' }}>
+                                                                By: {notification.actorName || '--'}{notification.actorRole ? ` (${formatRole(notification.actorRole)})` : ''}
+                                                            </div>
+                                                        )}
+                                                        {!notification.isRead && (
+                                                            <div style={{ marginTop: '8px', fontSize: '11px', fontWeight: 700, color: '#0d9e6e' }}>Unread</div>
+                                                        )}
+                                                    </button>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             {/* ── User dropdown wrapper ── */}
                             <div ref={dropdownRef} style={{ position: 'relative', minWidth: 0 }}>

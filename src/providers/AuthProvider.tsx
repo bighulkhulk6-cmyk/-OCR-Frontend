@@ -4,29 +4,19 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useAuthStore } from '@/store/auth-store';
+import { useEffect } from 'react';
+import { bootstrapAuth } from '@/store/auth-slice';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [isHydrated, setIsHydrated] = useState(false);
+    const dispatch = useAppDispatch();
+    const { isInitialized } = useAppSelector((state) => state.auth);
 
     useEffect(() => {
-        // Wait for Zustand persist rehydration
-        const unsubscribe = useAuthStore.persist.onFinishHydration(() => {
-            setIsHydrated(true);
-        });
+        void dispatch(bootstrapAuth());
+    }, [dispatch]);
 
-        // If already hydrated
-        if (useAuthStore.persist.hasHydrated()) {
-            setIsHydrated(true);
-        }
-
-        return () => {
-            unsubscribe();
-        };
-    }, []);
-
-    if (!isHydrated) {
+    if (!isInitialized) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-gray-950">
                 <div className="flex flex-col items-center gap-4">

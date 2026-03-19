@@ -8,6 +8,7 @@ import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { ROLE_ROUTE_MAP } from '@/constants/routes';
+import { store } from '@/store/redux-store';
 import type { LoginCredentials, SignupCredentials } from '@/types/auth';
 
 export function useAuth() {
@@ -28,7 +29,7 @@ export function useAuth() {
         async (credentials: LoginCredentials) => {
             try {
                 await storeLogin(credentials);
-                const currentUser = useAuthStore.getState().user;
+                const currentUser = store.getState().auth.user;
                 if (currentUser) {
                     const redirectPath = ROLE_ROUTE_MAP[currentUser.role];
                     router.push(redirectPath);
@@ -44,7 +45,7 @@ export function useAuth() {
         async (credentials: SignupCredentials) => {
             try {
                 await storeSignup(credentials);
-                const currentUser = useAuthStore.getState().user;
+                const currentUser = store.getState().auth.user;
                 if (currentUser) {
                     const redirectPath = ROLE_ROUTE_MAP[currentUser.role];
                     router.push(redirectPath);
@@ -56,9 +57,14 @@ export function useAuth() {
         [storeSignup, router]
     );
 
-    const logout = useCallback(() => {
-        storeLogout();
-        router.push('/login');
+    const logout = useCallback(async () => {
+        await storeLogout();
+        if (typeof window !== 'undefined') {
+            window.location.replace('/login');
+            return;
+        }
+        router.replace('/login');
+        router.refresh();
     }, [storeLogout, router]);
 
     return {

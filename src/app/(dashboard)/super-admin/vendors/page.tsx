@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import VendorsView from '@/features/vendors/VendorsView';
 import { useDashboard } from '@/Context/dashboard-context';
 

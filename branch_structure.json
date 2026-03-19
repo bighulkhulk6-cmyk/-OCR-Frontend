@@ -1,0 +1,21 @@
+{
+  "default_branch": "main",
+  "branches": [
+    "OCR-Updated_comp",
+    "integration",
+    "main",
+    "responsiveness_ocr"
+  ],
+  "parent": {
+    "OCR-Updated_comp": "main",
+    "integration": "main",
+    "main": null,
+    "responsiveness_ocr": "main"
+  },
+  "order": [
+    "main",
+    "OCR-Updated_comp",
+    "integration",
+    "responsiveness_ocr"
+  ]
+}

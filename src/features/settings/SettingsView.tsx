@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { useDashboard } from '@/Context/dashboard-context';
+import { getAccountConfig, saveAccountConfig } from '@/lib/api';
+import { useToast } from '@/providers/ToastProvider';
 
 // ─── Role type ────────────────────────────────────────────────────────────────
 
@@ -306,7 +308,7 @@ function ResetModal({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: 
 
 const OCR_THRESHOLD_OPTIONS = ['80%', '85%', '90%', '95%', '98%'];
 const VARIANCE_OPTIONS = ['10%', '20%', '30%', '46%', '50%', '60%'];
-const SYNC_FREQ_OPTIONS = ['Hourly', 'Every 6 hours', 'Daily', 'Weekly'];
+const SYNC_FREQ_OPTIONS = ['Daily', 'Weekly', 'Monthly'];
 const NOTIF_OPTIONS = ['Immediately', 'Daily Digest', 'Weekly Summary'];
 
 // ─── Main exported view ───────────────────────────────────────────────────────
@@ -317,6 +319,7 @@ interface SettingsViewProps {
 
 export default function SettingsView({ role }: SettingsViewProps) {
     const { clearAllLogs } = useDashboard();
+    const { showToast } = useToast();
     // Intelligence & OCR
     const [automatedVerification, setAutomatedVerification] = useState(true);
     const [ocrThreshold, setOcrThreshold] = useState('98%');
@@ -331,40 +334,117 @@ export default function SettingsView({ role }: SettingsViewProps) {
     const [notifFreq, setNotifFreq] = useState('Daily Digest');
 
     // UI state
-    const [showToast, setShowToast] = useState(false);
-    const [toastType, setToastType] = useState<'save' | 'reset'>('save');
+    const [isSaving, setIsSaving] = useState(false);
     const [showReset, setShowReset] = useState(false);
 
-    const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => {
+        let isActive = true;
 
-    const handleSave = () => {
-        if (toastTimer.current) clearTimeout(toastTimer.current);
-        setToastType('save');
-        setShowToast(true);
-        toastTimer.current = setTimeout(() => setShowToast(false), 3000);
+        const loadSettings = async () => {
+            try {
+                const settings = await getAccountConfig();
+                if (!isActive) return;
+
+                setAutomatedVerification(settings.automatedVerification);
+                setOcrThreshold(`${settings.ocrConfidenceThreshold}%`);
+                setVarianceTolerance(`${settings.varianceToleranceLimit}%`);
+                setMultiLevelApproval(settings.multiLevelApprovalWorkflow);
+                setSyncFrequency(
+                    settings.ehrSynchronizationFrequency === 'monthly'
+                        ? 'Monthly'
+                        : settings.ehrSynchronizationFrequency === 'weekly'
+                            ? 'Weekly'
+                            : 'Daily'
+                );
+                setEmailNotifs(settings.emailNotifications);
+                setNotifFreq(
+                    settings.notificationFrequency === 'immediately'
+                        ? 'Immediately'
+                        : settings.notificationFrequency === 'weekly'
+                            ? 'Weekly Summary'
+                            : 'Daily Digest'
+                );
+            } catch (error) {
+                showToast(
+                    error instanceof Error ? error.message : 'Failed to load settings.',
+                    'error'
+                );
+            }
+        };
+
+        void loadSettings();
+
+        return () => {
+            isActive = false;
+        };
+    }, [showToast]);
+
+    const handleSave = async () => {
+        setIsSaving(true);
+
+        try {
+            await saveAccountConfig({
+                automatedVerification,
+                ocrConfidenceThreshold: Number(ocrThreshold.replace('%', '')),
+                varianceToleranceLimit: Number(varianceTolerance.replace('%', '')),
+                multiLevelApprovalWorkflow: multiLevelApproval,
+                ehrSynchronizationFrequency: syncFrequency.toLowerCase() as 'daily' | 'weekly' | 'monthly',
+                emailNotifications: emailNotifs,
+                notificationFrequency:
+                    notifFreq === 'Immediately'
+                        ? 'immediately'
+                        : notifFreq === 'Weekly Summary'
+                            ? 'weekly'
+                            : 'daily',
+            });
+            showToast('Settings saved successfully', 'success');
+        } catch (error) {
+            showToast(
+                error instanceof Error ? error.message : 'Failed to save settings.',
+                'error'
+            );
+        } finally {
+            setIsSaving(false);
+        }
     };
 
-    const handleResetConfirm = () => {
+    const handleResetConfirm = async () => {
         setShowReset(false);
-        // Reset form fields to defaults
-        setAutomatedVerification(false);
+        setAutomatedVerification(true);
         setOcrThreshold('98%');
         setVarianceTolerance('46%');
-        setMultiLevelApproval(false);
+        setMultiLevelApproval(true);
         setSyncFrequency('Daily');
-        // Clear all live logs from shared context
+        setEmailNotifs(true);
+        setNotifFreq('Immediately');
         clearAllLogs();
 
-        if (toastTimer.current) clearTimeout(toastTimer.current);
-        setToastType('reset');
-        setShowToast(true);
-        toastTimer.current = setTimeout(() => setShowToast(false), 3000);
+        setIsSaving(true);
+        try {
+            await saveAccountConfig({
+                automatedVerification: true,
+                ocrConfidenceThreshold: 98,
+                varianceToleranceLimit: 46,
+                multiLevelApprovalWorkflow: true,
+                ehrSynchronizationFrequency: 'daily',
+                emailNotifications: true,
+                notificationFrequency: 'immediately',
+            });
+            showToast('System reset defaults saved', 'success');
+        } catch (error) {
+            showToast(
+                error instanceof Error ? error.message : 'Failed to reset settings.',
+                'error'
+            );
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
-            <SaveToast visible={showToast} type={toastType} />
+            <SaveToast visible={false} />
 
             {showReset && (
                 <ResetModal
@@ -390,17 +470,19 @@ export default function SettingsView({ role }: SettingsViewProps) {
                 </div>
                 <button
                     onClick={handleSave}
+                    disabled={isSaving}
                     style={{
                         padding: '10px 22px', borderRadius: '8px',
                         border: 'none', backgroundColor: '#4db6b6',
                         fontSize: '14px', fontWeight: 600, color: '#fff',
-                        cursor: 'pointer', whiteSpace: 'nowrap',
+                        cursor: isSaving ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap',
+                        opacity: isSaving ? 0.7 : 1,
                         transition: 'background-color 0.15s',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#3da5a5')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#4db6b6')}
+                    onMouseEnter={(e) => { if (!isSaving) e.currentTarget.style.backgroundColor = '#3da5a5'; }}
+                    onMouseLeave={(e) => { if (!isSaving) e.currentTarget.style.backgroundColor = '#4db6b6'; }}
                 >
-                    Save Changes
+                    {isSaving ? 'Saving...' : 'Save Changes'}
                 </button>
             </div>
 

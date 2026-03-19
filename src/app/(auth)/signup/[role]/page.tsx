@@ -4,6 +4,8 @@ import { useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Loader2, ArrowLeft, Crown, Building2, Shield, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
+import { ROLE_ROUTE_MAP } from '@/constants/routes';
+import { useToast } from '@/providers/ToastProvider';
 import { useAuthStore } from '@/store/auth-store';
 import { UserRole } from '@/types/auth';
 
@@ -81,17 +83,8 @@ function getPasswordStrength(pw: string): { score: number; label: string; color:
 export default function RoleSignupPage({ params }: { params: Promise<{ role: string }> }) {
     const { role } = use(params);
     const router = useRouter();
+    const { showToast } = useToast();
     const { signup } = useAuthStore();
-
-    const meta = ROLE_META[role];
-
-    // Redirect to role selector if invalid role
-    if (!meta) {
-        if (typeof window !== 'undefined') router.replace('/select-role?mode=signup');
-        return null;
-    }
-
-    const Icon = meta.icon;
 
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);
@@ -105,6 +98,14 @@ export default function RoleSignupPage({ params }: { params: Promise<{ role: str
         agreeTerms: false,
     });
 
+    const meta = ROLE_META[role];
+
+    if (!meta) {
+        if (typeof window !== 'undefined') router.replace('/select-role?mode=signup');
+        return null;
+    }
+
+    const Icon = meta.icon;
     const strength = getPasswordStrength(formData.password);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,8 +127,7 @@ export default function RoleSignupPage({ params }: { params: Promise<{ role: str
         setError('');
 
         try {
-            // Call real auth store signup — sets isAuthenticated: true in Zustand
-            await signup({
+            const result = await signup({
                 name: formData.name,
                 email: formData.email,
                 password: formData.password,
@@ -135,10 +135,12 @@ export default function RoleSignupPage({ params }: { params: Promise<{ role: str
                 role: meta.userRole,
             });
 
-            // Navigate to the correct role dashboard
-            router.push(meta.dashboardHref);
+            showToast('Account created successfully', 'success');
+            router.push(ROLE_ROUTE_MAP[result.user.role]);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+            const message = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+            setError(message);
+            showToast(message, 'error');
             setIsLoading(false);
         }
     };
