@@ -251,7 +251,7 @@ export default function LoginPage() {
                     </label>
 
                     <Link
-                        href="#"
+                        href="/forgot-password"
                         style={{
                             fontSize: '14px',
                             fontWeight: 600,

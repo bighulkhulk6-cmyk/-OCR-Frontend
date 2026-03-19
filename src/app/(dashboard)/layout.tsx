@@ -141,13 +141,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }, []);
 
     // ── Logout handler ──
-    const handleLogout = () => {
+    const handleLogout = async () => {
         setDropdownOpen(false);
         setNotificationOpen(false);
-        logout();
+        await logout();
         showToast('Signed out successfully', 'success');
-        router.push('/');
+        if (typeof window !== 'undefined') {
+            window.location.replace('/login');
+            return;
+        }
+        router.replace('/login');
+        router.refresh();
     };
+
+    useEffect(() => {
+        if (!isAuthenticated || !user) {
+            if (typeof window !== 'undefined') {
+                window.location.replace('/login');
+                return;
+            }
+            router.replace('/login');
+        }
+    }, [isAuthenticated, router, user]);
 
     if (!isAuthenticated || !user) {
         return null;

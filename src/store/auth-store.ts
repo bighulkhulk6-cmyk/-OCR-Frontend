@@ -26,7 +26,7 @@ export function useAuthStore() {
         error: auth.error,
         login: (credentials: LoginCredentials) => dispatch(loginUser(credentials)).unwrap(),
         signup: (credentials: SignupCredentials) => dispatch(signupUser(credentials)).unwrap(),
-        logout: () => dispatch(logoutUser()),
+        logout: () => dispatch(logoutUser()).unwrap(),
         setSession: (payload: { user: User; token: string; firebaseToken?: string | null }) =>
             dispatch(setSession(payload)),
         setUser: (user: User | null) => dispatch(setUser(user)),

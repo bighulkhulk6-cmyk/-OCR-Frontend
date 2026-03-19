@@ -312,7 +312,7 @@ export default function RoleLoginPage({ params }: { params: Promise<{ role: stri
                     </label>
 
                     <Link
-                        href="#"
+                        href="/forgot-password"
                         style={{ fontSize: '13.5px', fontWeight: 600, color: meta.accentColor, textDecoration: 'none', whiteSpace: 'nowrap' }}
                     >
                         Forgot password?

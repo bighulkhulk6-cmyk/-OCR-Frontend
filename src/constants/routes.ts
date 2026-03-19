@@ -9,6 +9,7 @@ export const ROUTES = {
     // Auth
     LOGIN: '/login',
     SIGNUP: '/signup',
+    FORGOT_PASSWORD: '/forgot-password',
     SELECT_ROLE: '/select-role',
     // Role-specific auth (append ?mode=login or ?mode=signup to SELECT_ROLE)
     LOGIN_ROLE: (role: string) => `/login/${role}` as const,
@@ -58,6 +59,7 @@ export const PUBLIC_ROUTES = [
     ROUTES.HOME,
     ROUTES.LOGIN,
     ROUTES.SIGNUP,
+    ROUTES.FORGOT_PASSWORD,
     ROUTES.SELECT_ROLE,
     '/login/',      // covers /login/[role]
     '/signup/',     // covers /signup/[role]
@@ -67,5 +69,6 @@ export const PUBLIC_ROUTES = [
 export const AUTH_ROUTES = [
     ROUTES.LOGIN,
     ROUTES.SIGNUP,
+    ROUTES.FORGOT_PASSWORD,
     ROUTES.SELECT_ROLE,
 ] as const;

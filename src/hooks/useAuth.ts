@@ -57,9 +57,14 @@ export function useAuth() {
         [storeSignup, router]
     );
 
-    const logout = useCallback(() => {
-        storeLogout();
-        router.push('/login');
+    const logout = useCallback(async () => {
+        await storeLogout();
+        if (typeof window !== 'undefined') {
+            window.location.replace('/login');
+            return;
+        }
+        router.replace('/login');
+        router.refresh();
     }, [storeLogout, router]);
 
     return {
